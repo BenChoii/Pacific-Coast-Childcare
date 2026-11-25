@@ -31,7 +31,7 @@ export async function chat(messages: any[], maxTokens = 220) {
           'HTTP-Referer': 'https://mitten.care',
           'X-Title': 'Mitten',
         },
-        body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0.7 }),
+        body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0.7, reasoning: { enabled: false } }),
       })
       const json = await res.json()
       if (!res.ok) { lastErr = json?.error?.message || `status ${res.status}`; continue }
@@ -156,7 +156,7 @@ export const draftNote = action({
         role: 'user',
         content: `Child's first name: ${first}\nActivity type: ${kind}\nEducator's rough notes/keywords: ${keywords}\n\nWrite the note to the parent.`,
       },
-    ], 160)
+    ], 320)
   },
 })
 

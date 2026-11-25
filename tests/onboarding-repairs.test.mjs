@@ -10,7 +10,7 @@ process.env.PRIVATE_FILES_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 const root = new URL('../', import.meta.url).pathname
 const fixtures = {
   server: 'export const query=x=>x,mutation=x=>x,action=x=>x,internalQuery=x=>x,internalMutation=x=>x;',
-  values: 'export const v=new Proxy({}, {get:()=>()=>({})});',
+  values: 'export class ConvexError extends Error { constructor(data) { super(data); this.data=data } } export const v=new Proxy({}, {get:()=>()=>({})});',
   api: `export const internal={users:{authIdentity:'authIdentity',reserveRecovery:'reserveRecovery'},onboarding:{activeToken:'activeToken',saveSubmission:'saveSubmission',adminFacilityId:'adminFacilityId',secretRow:'secretRow'},files:{registerStoredUpload:'registerStoredUpload'}};`,
   notifications: 'export const recordOwnerEvent=async(ctx,event)=>ctx.events.push(event);',
   lib: `export const requireFacility=async ctx=>ctx.membership,requireAdmin=async ctx=>ctx.membership,resolveFacilityId=async ctx=>ctx.fid,billingSummary=()=>({}),slugify=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,'-'),FREE_LIMIT=5;

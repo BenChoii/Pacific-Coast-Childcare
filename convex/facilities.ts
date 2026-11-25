@@ -1,6 +1,7 @@
 import { query, mutation, internalMutation } from './_generated/server'
-import type { Doc } from './_generated/dataModel'
-import { v } from 'convex/values'
+import type { Doc, Id } from './_generated/dataModel'
+import type { QueryCtx } from './_generated/server'
+import { ConvexError, v } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import {
   resolveFacilityId,
@@ -64,6 +65,11 @@ export const current = query({
 
 const contactEmailIsValid = (value: string) => value.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value)
 
+async function parentAccountEmails(ctx: QueryCtx, facilityId: Id<'facilities'>) {
+  const members = await ctx.db.query('users').withIndex('by_facility', q => q.eq('facilityId', facilityId)).collect()
+  return new Set(members.flatMap(member => member.role === 'parent' && member.email ? [member.email.trim().toLowerCase()] : []))
+}
+
 // A family can see its own daycare's contact after an active child is linked.
 // Directors may read this during setup, before the first family is enrolled.
 export const parentContact = query({
@@ -74,14 +80,18 @@ export const parentContact = query({
       const children = await ctx.db.query('children').withIndex('by_facility', q => q.eq('facilityId', facilityId)).collect()
       if (!children.some(child => !child.archivedAt && childBelongsToParent(child, userId))) throw new Error('An active child enrolment is required.')
     } else if (user.role !== 'admin') throw new Error('Families and directors only.')
-    const owner = facility.ownerUserId ? await ctx.db.get(facility.ownerUserId) : null
+    const ownerRecord = facility.ownerUserId ? await ctx.db.get(facility.ownerUserId) : null
+    const owner = ownerRecord?.facilityId === facilityId && ownerRecord.role === 'admin' && ownerRecord.accessStatus !== 'suspended' ? ownerRecord : null
     const ownerEmail = owner?.email?.trim() || ''
     const configuredEmail = facility.parentContactEmail?.trim() || ''
-    const fallbackEmail = ownerEmail || facility.billingEmail?.trim() || ''
-    const email = configuredEmail || fallbackEmail
+    const parentEmails = await parentAccountEmails(ctx, facilityId)
+    const configuredIsParentEmail = parentEmails.has(configuredEmail.toLowerCase())
+    const billingEmail = facility.billingEmail?.trim() || ''
+    const fallbackEmail = [ownerEmail, billingEmail].find(candidate => candidate && !parentEmails.has(candidate.toLowerCase())) || ''
+    const email = (configuredIsParentEmail ? '' : configuredEmail) || fallbackEmail
     return {
       email: contactEmailIsValid(email) ? email : null,
-      name: facility.parentContactName?.trim() || owner?.name?.trim() || '',
+      name: (!configuredIsParentEmail && facility.parentContactName?.trim()) || owner?.name?.trim() || '',
       facilityName: facility.name,
       ...(user.role === 'admin' ? { configuredEmail, configuredName: facility.parentContactName || '', fallbackEmail } : {}),
     }
@@ -95,6 +105,9 @@ export const setParentContact = mutation({
     const email = args.email?.trim() || ''
     const name = args.name?.trim().replace(/\s+/g, ' ') || ''
     if (email && !contactEmailIsValid(email)) throw new Error('Enter a valid parent contact email address.')
+    if (email && (await parentAccountEmails(ctx, facilityId)).has(email.toLowerCase())) {
+      throw new ConvexError('Use a daycare email address. This address belongs to a parent account in this daycare.')
+    }
     if (name.length > 120) throw new Error('Use a contact name of up to 120 characters.')
     await ctx.db.patch(facilityId, { parentContactEmail: email || undefined, parentContactName: name || undefined })
     await recordOwnerEvent(ctx, { facilityId, actorId: userId, type: 'parent_contact_updated', summary: 'The parent email contact was updated.' })

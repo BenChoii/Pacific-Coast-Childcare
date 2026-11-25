@@ -215,18 +215,22 @@ function RealAdminHome() {
 
 /* ---------------- Enrollment Pipeline ---------------- */
 export function Enrollment() {
-  const { facility, childrenList } = useApp()
+  const { facility, childrenList, openAccount } = useApp()
   const [managingId, setManagingId] = useState(null)
   const managingChild = childrenList.find((c) => c.id === managingId)
   if (facility && !facility.isDemo) {
     return (
       <div className="space-y-5">
-        <SectionHeader title="Enrollment 🌱" subtitle={`${childrenList.length} children enrolled`} />
+        <SectionHeader title="Enrollment 🌱" subtitle={`${childrenList.length} children enrolled`} action={
+          <button type="button" className="btn-primary !py-2.5" onClick={() => openAccount('children:add')}>
+            <UserPlus size={16} /> Add child
+          </button>
+        } />
         {childrenList.length === 0 ? (
           <KnitEmpty
             image="/cinema/spots/cubs.webp"
             title="Your roster is ready for its first friend"
-            hint="Add children in Account → Children — or scan a paper enrolment form in Intake and we’ll do the typing."
+            hint="Use Add child to enrol a child, or scan a paper form in Intake."
           />
         ) : (
           <Card className="p-0">
@@ -245,7 +249,7 @@ export function Enrollment() {
         )}
         {managingChild && <ChildEnrollmentControls key={managingChild.id} child={managingChild} onReleased={() => setManagingId(null)} />}
         <ReleasedChildren />
-        <p className="text-xs font-semibold text-slate-400">Add new children in Account → Children. Use Manage to change a class assignment or release an enrolment.</p>
+        <p className="text-xs font-semibold text-slate-400">Use Manage to change a class assignment or release an enrolment.</p>
       </div>
     )
   }

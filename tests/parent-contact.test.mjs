@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const adapters = {
   server: 'export const query=x=>x,mutation=x=>x,internalMutation=x=>x;',
-  values: 'export const v=new Proxy({},{get:()=>()=>({})});',
+  values: 'export class ConvexError extends Error { constructor(data) { super(data); this.data=data } } export const v=new Proxy({},{get:()=>()=>({})});',
   auth: 'export const getAuthUserId=async ctx=>ctx.uid;',
   notifications: 'export const recordOwnerEvent=async(ctx,event)=>ctx.events.push(event);',
   files: 'export const assertOwnedUpload=async()=>{};',
@@ -21,7 +21,7 @@ const backend = await import(`data:text/javascript;base64,${Buffer.from(backendB
 function context(uid = 'parent') {
   const rows = {
     facilities: [{ _id: 'facility', ownerUserId: 'owner', name: 'Example Childcare', billingEmail: 'billing@example.com' }, { _id: 'other-facility', ownerUserId: 'other-owner', name: 'Other Daycare' }],
-    users: [{ _id: 'owner', name: 'Owner Example', email: 'owner@example.com', facilityId: 'facility', role: 'admin' }, { _id: 'parent', name: 'Parent', facilityId: 'facility', role: 'parent' }, { _id: 'staff', facilityId: 'facility', role: 'staff' }],
+    users: [{ _id: 'owner', name: 'Owner Example', email: 'owner@example.com', facilityId: 'facility', role: 'admin' }, { _id: 'parent', name: 'Parent', email: 'parent@example.com', facilityId: 'facility', role: 'parent' }, { _id: 'staff', facilityId: 'facility', role: 'staff' }],
     children: [{ _id: 'child', facilityId: 'facility', parentUserId: 'parent' }],
   }
   const get = id => Object.values(rows).flat().find(row => row._id === id)
@@ -66,6 +66,25 @@ test('contact prefers configured details and owner email before billing fallback
   result = await backend.parentContact.handler(ctx, {}); assert.equal(result.email, 'billing@example.com')
   ctx.rows.users[0].email = 'invalid owner email'
   result = await backend.parentContact.handler(ctx, {}); assert.equal(result.email, null, 'invalid owner email does not silently select a different inbox')
+})
+
+test('parent contact ignores existing parent addresses and refuses to save them again', async () => {
+  const ctx = context()
+  const facility = ctx.rows.facilities[0]
+  facility.parentContactEmail = '  PARENT@Example.com  '
+  facility.parentContactName = 'Incorrect parent name'
+  const contact = await backend.parentContact.handler(ctx, {})
+  assert.equal(contact.email, 'owner@example.com')
+  assert.equal(contact.name, 'Owner Example')
+
+  ctx.rows.users[0].role = 'parent'
+  facility.billingEmail = 'parent@example.com'
+  assert.equal((await backend.parentContact.handler(ctx, {})).email, null)
+
+  const admin = context('owner')
+  await assert.rejects(backend.setParentContact.handler(admin, { email: 'PARENT@example.com' }), /belongs to a parent account/)
+  assert.equal(admin.rows.facilities[0].parentContactEmail, undefined)
+  assert.deepEqual(admin.events, [])
 })
 
 test('only directors configure the parent contact, including during initial setup', async () => {
