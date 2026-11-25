@@ -130,3 +130,39 @@ test('relay requires the private key and sends the announcement text', async () 
   assert.equal(sent[0].subject, 'Synthetic daycare: Pajama day')
   assert.match(sent[0].text, /Bring a blanket\./); assert.match(sent[0].text, /open=messages/)
 })
+
+test('Families only with email enabled delivers a single copy through the announcement worker and relay', async () => {
+  const previousFetch = globalThis.fetch
+  const previousMailFactory = globalThis.__announcementMailFactory
+  const previousKey = process.env.MITTEN_OWNER_EVENTS_KEY
+  const previousPassword = process.env.MITTEN_SMTP_PASSWORD
+  process.env.MITTEN_OWNER_EVENTS_KEY = 'synthetic-announcement-key'
+  process.env.MITTEN_SMTP_PASSWORD = 'synthetic-smtp-password'
+  const copies = []
+  globalThis.__announcementMailFactory = () => ({ sendMail: async copy => copies.push(copy) })
+  globalThis.fetch = async (url, request) => {
+    assert.equal(url, 'https://mitten.care/api/announcement-email')
+    const response = fakeResponse()
+    await relay({ method: request.method, headers: { authorization: request.headers.Authorization }, body: JSON.parse(request.body) }, response)
+    return { ok: response.state.status === 200 }
+  }
+  try {
+    const c = fixture()
+    const posted = await api.post.handler(c, { title: 'Family update', body: 'The synthetic notice.', audience: 'families', email: true })
+    assert.equal(posted.queued, 1)
+    const jobs = c.scheduled.filter(job => job.ref === 'announcements.deliver')
+    assert.equal(jobs.length, 1)
+    await api.deliver.handler(c, jobs[0].args)
+    assert.deepEqual(copies.map(copy => copy.to), ['a@example.test'])
+    assert.equal(copies[0].subject, 'Synthetic daycare: Family update')
+    assert.match(copies[0].text, /The synthetic notice\./)
+    assert.deepEqual(emails(c).map(row => ({ user: row.userId, status: row.status })), [{ user: 'pa', status: 'sent' }])
+  } finally {
+    globalThis.fetch = previousFetch
+    globalThis.__announcementMailFactory = previousMailFactory
+    if (previousKey === undefined) delete process.env.MITTEN_OWNER_EVENTS_KEY
+    else process.env.MITTEN_OWNER_EVENTS_KEY = previousKey
+    if (previousPassword === undefined) delete process.env.MITTEN_SMTP_PASSWORD
+    else process.env.MITTEN_SMTP_PASSWORD = previousPassword
+  }
+})

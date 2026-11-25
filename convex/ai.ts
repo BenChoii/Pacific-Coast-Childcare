@@ -8,6 +8,7 @@ import { openPrivateBlob } from './fileEncryption'
 // Free OpenRouter models, tried in order (availability shifts over time, so we
 // fall through to the next if one is unavailable). Override with OPENROUTER_MODEL.
 const FREE_MODELS = [
+  'nvidia/nemotron-3.5-lightning:free',
   'openrouter/free', // OpenRouter's auto-router across whatever free models are live
   'meta-llama/llama-3.3-70b-instruct:free',
   'google/gemma-4-31b-it:free',
