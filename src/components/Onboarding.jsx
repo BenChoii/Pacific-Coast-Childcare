@@ -124,7 +124,7 @@ function Welcome({ facility, onNext }) {
 }
 
 function AddChildStep({ enrollChild, onNext, onBack }) {
-  const [form, setForm] = useState({ first: '', last: '', age: '3 yrs', room: 'Preschool', parent: '' })
+  const [form, setForm] = useState({ first: '', last: '', dob: '', age: '', room: 'Preschool', parent: '' })
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState(false)
   const [error, setError] = useState('')
@@ -136,10 +136,10 @@ function AddChildStep({ enrollChild, onNext, onBack }) {
       const res = await enrollChild({
         first: form.first.trim(),
         name: `${form.first.trim()} ${form.last.trim()}`.trim(),
-        age: form.age, room: form.room, emoji: '🐬', color: 'from-brand-400 to-brand-600',
+        ...(form.dob ? { dateOfBirth: form.dob } : { age: form.age.trim() || 'Not provided' }), room: form.room, emoji: '🐬', color: 'from-brand-400 to-brand-600',
         parent: form.parent.trim() || 'Parent', allergies: [],
       })
-      if (res?.ok || res?.billingSkipped) { setAdded(true); setForm({ first: '', last: '', age: '3 yrs', room: 'Preschool', parent: '' }) }
+      if (res?.ok || res?.billingSkipped) { setAdded(true); setForm({ first: '', last: '', dob: '', age: '', room: 'Preschool', parent: '' }) }
     } catch { setError('The child could not be added. Check the details and try again. Your entry is still here.') }
     finally { setBusy(false) }
   }
@@ -151,7 +151,7 @@ function AddChildStep({ enrollChild, onNext, onBack }) {
       <form onSubmit={add} className="mt-4 grid gap-3 sm:grid-cols-2">
         <input className="input" placeholder="First name" value={form.first} onChange={(e) => setForm({ ...form, first: e.target.value })} />
         <input className="input" placeholder="Last name" value={form.last} onChange={(e) => setForm({ ...form, last: e.target.value })} />
-        <input className="input" placeholder="Age" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} />
+        <label className="block text-sm font-semibold text-slate-600">Date of birth<input className="input mt-1" type="date" max={new Date().toISOString().slice(0, 10)} value={form.dob || ''} onChange={(e) => setForm({ ...form, dob: e.target.value })} /></label>
         <input className="input" placeholder="Room (e.g. Preschool)" value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} />
         <input className="input sm:col-span-2" placeholder="Parent / guardian name" value={form.parent} onChange={(e) => setForm({ ...form, parent: e.target.value })} />
         {error && <p role="alert" className="text-sm font-semibold text-coral-700 sm:col-span-2">{error}</p>}

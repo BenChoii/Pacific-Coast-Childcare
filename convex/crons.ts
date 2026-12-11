@@ -13,4 +13,9 @@ crons.interval('recover interrupted family plan emails', {minutes:5}, internal.f
 crons.interval('recover interrupted announcement emails', {minutes:5}, internal.announcements.recoverInterrupted, {})
 crons.interval('recover interrupted invitation emails', {minutes:5}, internal.inviteEmails.recoverInterrupted, {})
 
+crons.interval('recover interrupted family notification emails', {minutes:5}, internal.familyNotify.recoverInterrupted, {})
+// Hourly checks; each one acts only when it is the right local hour for that daycare.
+crons.cron('family event reminders', '5 * * * *', internal.familyNotify.sendEventReminders, {})
+crons.cron('family daily summaries', '10 * * * *', internal.familyNotify.sendDailySummaries, {})
+
 export default crons

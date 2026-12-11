@@ -3,17 +3,24 @@ import { v } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { childBelongsToParent, requireAdmin, resolveFacilityId } from './lib'
 import { recordOwnerEvent } from './notifications'
+import { noticeCalendar } from './familyNoticeCore'
 
 const fields = {
   title: v.string(), startDate: v.string(), endDate: v.string(),
   kind: v.union(v.literal('closure'), v.literal('holiday'), v.literal('event')),
   description: v.string(), room: v.optional(v.string()),
+  startTime: v.optional(v.string()), endTime: v.optional(v.string()), remindDaysBefore: v.optional(v.array(v.number())),
 }
 const dateOK = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T12:00:00Z')) && new Date(s + 'T12:00:00Z').toISOString().slice(0, 10) === s
 function validate(args: any) {
   if (!args.title.trim() || args.title.length > 160) throw new Error('Add a title of up to 160 characters.')
   if (!dateOK(args.startDate) || !dateOK(args.endDate) || args.endDate < args.startDate) throw new Error('Choose a valid date range.')
   if (args.description.length > 5000 || (args.room?.length ?? 0) > 100) throw new Error('Please shorten the details.')
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/
+  if ((args.startTime && !time.test(args.startTime)) || (args.endTime && !time.test(args.endTime))) throw new Error('Choose valid start and end times.')
+  if (args.endTime && !args.startTime) throw new Error('Add a start time before the end time.')
+  if (args.startTime && args.endTime && args.startDate === args.endDate && args.endTime <= args.startTime) throw new Error('The end time must be after the start time.')
+  if ((args.remindDaysBefore || []).some((n: number) => !Number.isInteger(n) || n < 0 || n > 30) || (args.remindDaysBefore || []).length > 4) throw new Error('Choose up to four reminder days between 0 and 30.')
 }
 
 
@@ -36,21 +43,27 @@ export const list = query({
     const rows = await ctx.db.query('calendarEvents').withIndex('by_facility', q => q.eq('facilityId', fid)).collect()
     return rows.filter(r => !rooms || !r.room || rooms.has(r.room))
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
-      .map(({ _id, title, startDate, endDate, kind, description, room }) => ({ id: _id, title, startDate, endDate, kind, description, room }))
+      .map(({ _id, title, startDate, endDate, kind, description, room, startTime, endTime, remindDaysBefore }) => ({ id: _id, title, startDate, endDate, kind, description, room, startTime, endTime, remindDaysBefore }))
   },
 })
 
 export const save = mutation({
-  args: { id: v.optional(v.id('calendarEvents')), ...fields },
-  handler: async (ctx, { id, ...args }) => {
+  args: { id: v.optional(v.id('calendarEvents')), ...fields, notify: v.optional(v.boolean()) },
+  handler: async (ctx, { id, notify, ...args }) => {
     const { facilityId, userId } = await requireAdmin(ctx)
     validate(args)
-    const data = { ...args, title: args.title.trim(), description: args.description.trim(), room: args.room?.trim() || undefined, updatedAt: Date.now() }
+    const data = { ...args, title: args.title.trim(), description: args.description.trim(), room: args.room?.trim() || undefined, startTime: args.startTime || undefined, endTime: args.endTime || undefined, remindDaysBefore: args.remindDaysBefore?.length ? [...new Set(args.remindDaysBefore)].sort((a, b) => b - a) : undefined, updatedAt: Date.now() }
+    const wasEdit = !!id
     if (id) {
       const row = await ctx.db.get(id)
       if (!row || row.facilityId !== facilityId) throw new Error('Calendar entry not found.')
       await ctx.db.patch(id, data)
     } else id = await ctx.db.insert('calendarEvents', { ...data, facilityId, createdBy: userId, createdAt: Date.now() })
+    if (notify) {
+      const saved: any = await ctx.db.get(id!)
+      const headline = saved.kind === 'event' ? `${wasEdit ? 'Updated event' : 'New event'}: ${saved.title}` : `${wasEdit ? 'Updated' : 'Closure'}: ${saved.title}`
+      await noticeCalendar(ctx, facilityId, saved, headline, `calendar:${id}:${saved.updatedAt}`)
+    }
     await recordOwnerEvent(ctx, { facilityId, actorId: userId, type: 'calendar.updated', summary: `${args.kind === 'event' ? 'Event' : 'Closure/holiday'} ${args.title.trim()} saved for ${args.startDate} to ${args.endDate}${args.room ? ` (${args.room})` : ' (all rooms)'}.` })
     return id
   },

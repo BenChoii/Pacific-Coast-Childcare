@@ -22,7 +22,9 @@ export default defineSchema({
     name: v.optional(v.string()),
     email: v.optional(v.string()),
     emailNormalized: v.optional(v.string()),
-    preferences: v.optional(v.object({density:v.optional(v.string()),textSize:v.optional(v.string())})),
+    preferences: v.optional(v.object({density:v.optional(v.string()),textSize:v.optional(v.string()),
+      // Which family notifications are also emailed. Missing means yes.
+      notify: v.optional(v.object({announcements:v.optional(v.boolean()),messages:v.optional(v.boolean()),calendar:v.optional(v.boolean()),photos:v.optional(v.boolean()),updates:v.optional(v.boolean()),invoices:v.optional(v.boolean())}))})),
     recoveryRequestedAt: v.optional(v.number()),
     recoveryWindowStartedAt: v.optional(v.number()),
     recoveryWindowCount: v.optional(v.number()),
@@ -85,6 +87,8 @@ export default defineSchema({
     timezone: v.optional(v.string()),
     ownerEmailMode: v.optional(v.string()),
     familyEmailMode: v.optional(v.union(v.literal('on'), v.literal('off'))),
+    // The director opts in to the end-of-day summary email for families.
+    dailySummaryEmail: v.optional(v.boolean()),
     parentContactEmail: v.optional(v.string()), parentContactName: v.optional(v.string()),
     createdAt: v.number(),
   })
@@ -520,6 +524,8 @@ export default defineSchema({
     facilityId: v.id('facilities'), title: v.string(), startDate: v.string(), endDate: v.string(),
     kind: v.union(v.literal('closure'), v.literal('holiday'), v.literal('event')),
     description: v.string(), room: v.optional(v.string()), sourceKey: v.optional(v.string()), createdBy: v.id('users'),
+    // Optional clock times for events, and how many days ahead to remind families.
+    startTime: v.optional(v.string()), endTime: v.optional(v.string()), remindDaysBefore: v.optional(v.array(v.number())),
     createdAt: v.number(), updatedAt: v.number(),
   }).index('by_facility', ['facilityId']),
 

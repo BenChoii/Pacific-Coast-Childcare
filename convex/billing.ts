@@ -150,7 +150,8 @@ export const addChild = action({
   args: {
     first: v.string(),
     name: v.string(),
-    age: v.string(),
+    age: v.optional(v.string()),
+    dateOfBirth: v.optional(v.string()),
     room: v.string(),
     emoji: v.string(),
     color: v.string(),

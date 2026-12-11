@@ -354,7 +354,7 @@ export function AppProvider({ children }) {
   // Register ownership server-side, resize photos for mobile, and never
   // accept an arbitrary storage ID as proof that the current user uploaded it.
   const uploadImage = useCallback(async (file,purpose='photo') => {
-    const prepared = purpose==='bookkeeping' || purpose==='child-document' ? file : await prepareImage(file)
+    const prepared = ['bookkeeping','child-document','invoice-pdf'].includes(purpose) ? file : await prepareImage(file)
     if(prepared.size>8*1024*1024) throw new Error('Choose a file smaller than 8 MB.')
     const {storageId}=await uploadFileAction({base64:await fileToBase64(prepared),mimeType:prepared.type,purpose})
     return storageId

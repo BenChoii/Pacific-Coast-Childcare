@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { api } from '../../convex/_generated/api'
 import { useApp } from '../context/AppContext.jsx'
+import { MyInvoicePdfs } from '../components/InvoicePdfs.jsx'
 import { openInvoicePrint } from '../lib/invoiceDoc.js'
 import { StatCard, Card, SectionHeader, Pill, Avatar, ProgressBar, HomeSkeleton, KnitEmpty } from '../components/ui.jsx'
 import AvatarUpload from '../components/AvatarUpload.jsx'
@@ -62,7 +63,7 @@ export function ParentCalendar() {
       {!team && <Card className="bg-brand-50/50"><h3 className="text-xl text-slate-800">{child.first}'s schedule</h3><p className="mt-2 text-sm text-slate-600">{Array.isArray(days) ? (days.length ? `Enrolled days: ${days.join(', ')}.` : 'No recurring attendance days are currently selected. Please contact your daycare before attending.') : 'Your daycare can confirm your child’s enrolled days with you.'} Closure dates below override regular attendance. Please do not attend on days marked closed.</p></Card>}
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xl text-slate-800">Calendar & closures</h3><label className="flex items-center gap-2 text-sm text-slate-500"><input type="checkbox" checked={showPast} onChange={e => setShowPast(e.target.checked)} />Show past dates</label></div>
       {events && <MonthCalendar key={team ? `class:${room || 'all'}` : child.id} events={events} attendanceDays={team ? undefined : days}/>}
-      {events === undefined ? <p className="text-sm text-slate-500">Loading dates…</p> : visible.length ? <div className="grid gap-3">{visible.map(event => <CalendarEntry key={event.id} event={event} />)}</div> : <Card><p className="text-sm text-slate-600">No {showPast ? '' : 'upcoming '}calendar dates have been posted for {team ? room || 'these classes' : 'your child'}.</p></Card>}
+      {events === undefined ? <p className="text-sm text-slate-500">Loading dates…</p> : visible.length ? <div className="grid gap-3">{visible.map(event => <CalendarEntry key={event.id} event={event} exportable />)}</div> : <Card><p className="text-sm text-slate-600">No {showPast ? '' : 'upcoming '}calendar dates have been posted for {team ? room || 'these classes' : 'your child'}.</p></Card>}
       <h3 className="pt-3 text-2xl text-slate-800">Class schedules & learning plans</h3>
       {plans === undefined ? <p className="text-sm text-slate-500">Loading class updates…</p> : plans.length ? plans.map(plan => <FamilyLearningPlan key={plan.id} plan={plan} />) : <Card><p className="text-sm text-slate-600">Your daycare’s daily, weekly and monthly class updates will appear here when published.</p></Card>}
     </>}
@@ -117,6 +118,7 @@ export function ParentBilling() {
     <div className="space-y-6">
       <SectionHeader title="Tuition & billing 💳" subtitle="Pay, review and download statements" />
 
+      <MyInvoicePdfs />
       <p className="text-sm text-slate-500">Only invoices addressed to your account appear here. Ask your daycare if the family’s billing contact needs to change.</p>
       <ParentExtrasCard />
 

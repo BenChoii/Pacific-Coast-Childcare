@@ -3,6 +3,27 @@ import { v } from 'convex/values'
 
 // Additive workflow tables. Existing fields remain readable during migration.
 export const workflowTables = {
+  // In-app notices for families (the bell). Photos and daily updates merge into one notice per day.
+  familyNotices: defineTable({
+    facilityId: v.id('facilities'), userId: v.id('users'), kind: v.string(), title: v.string(), body: v.string(),
+    view: v.string(), childId: v.optional(v.id('children')), refKey: v.optional(v.string()), count: v.number(),
+    emailedAt: v.optional(v.number()), createdAt: v.number(), updatedAt: v.number(), readAt: v.optional(v.number()),
+  }).index('by_user', ['userId', 'updatedAt']).index('by_ref', ['userId', 'refKey']),
+  // Outbox for notification emails (messages, reminders, daily summaries, invoices).
+  noticeEmails: defineTable({
+    facilityId: v.id('facilities'), userId: v.id('users'), kind: v.string(), refKey: v.optional(v.string()),
+    subject: v.string(), heading: v.string(), lines: v.array(v.string()), ctaLabel: v.string(), ctaPath: v.string(),
+    status: v.string(), attempts: v.number(), createdAt: v.number(), updatedAt: v.number(),
+    sendingAt: v.optional(v.number()), deliveryToken: v.optional(v.string()), sentAt: v.optional(v.number()), error: v.optional(v.string()),
+  }).index('by_status', ['status']).index('by_ref', ['userId', 'refKey']),
+  // PDF invoices the director prepared herself, shared with one child's family.
+  invoiceDocuments: defineTable({
+    facilityId: v.id('facilities'), childId: v.id('children'), title: v.string(),
+    amount: v.optional(v.number()), dueDate: v.optional(v.string()),
+    status: v.union(v.literal('unpaid'), v.literal('paid')), paidOn: v.optional(v.string()),
+    storageId: v.id('_storage'), fileName: v.string(), size: v.number(),
+    uploadedBy: v.id('users'), createdAt: v.number(), updatedAt: v.number(),
+  }).index('by_facility', ['facilityId', 'createdAt']).index('by_child', ['childId']).index('by_storage', ['storageId']),
   familyPlanEmails: defineTable({
     facilityId: v.id('facilities'), planId: v.id('parentPlans'), parentUserId: v.id('users'), revision: v.string(),
     status: v.string(), attempts: v.number(), createdAt: v.number(), updatedAt: v.number(),
@@ -12,7 +33,9 @@ export const workflowTables = {
   // Director broadcasts to everyone, families only or educators only.
   announcements: defineTable({
     facilityId: v.id('facilities'), title: v.string(), body: v.string(),
-    audience: v.union(v.literal('everyone'), v.literal('families'), v.literal('staff')),
+    audience: v.union(v.literal('everyone'), v.literal('families'), v.literal('staff'), v.literal('selected')),
+    // For audience 'selected': the children whose families receive it.
+    childIds: v.optional(v.array(v.id('children'))),
     authorId: v.id('users'), authorName: v.optional(v.string()), emailed: v.boolean(), createdAt: v.number(),
   }).index('by_facility', ['facilityId', 'createdAt']),
   announcementReads: defineTable({

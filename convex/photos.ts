@@ -2,6 +2,7 @@ import { query, mutation } from './_generated/server'
 import { v } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { recordOwnerEvent } from './notifications'
+import { noticePhoto } from './familyNoticeCore'
 import { resolveFacilityId, requireStaff, requireRecord } from './lib'
 import { checkedDate, localDate, boundedLimit, cleanText, facilityChildren, visibleChildren, relativeTime, dateWindow } from './workflowUtils'
 import { assertOwnedUpload } from './files'
@@ -70,6 +71,7 @@ export const add = mutation({
     const createdAt = Date.now()
     const id = await ctx.db.insert('photos', { facilityId: fid, emoji: cleanText(args.emoji || '📸', 'Emoji', 20), caption: cleanText(args.caption, 'Caption', 5000), room, gradient: cleanText(args.gradient || 'from-brand-400 to-grape-500', 'Gradient', 160), imageId: args.imageId,
       audience, childId: child?._id, childName: child?.name, time: '', likes: 0, liked: false, order: (top?.order || 0) + 1, createdAt, createdBy: userId || undefined })
+    if (!facility?.isDemo) await noticePhoto(ctx, fid, { audience, childId: child?._id, room }, localDate(createdAt, facility))
     await recordOwnerEvent(ctx, { facilityId: fid, actorId: userId || undefined, type: 'photo_added', summary: 'An educator shared a new classroom photo.' })
     return id
   },

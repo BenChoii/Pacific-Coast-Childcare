@@ -6,7 +6,7 @@ import { requireFacility, childBelongsToParent } from './lib'
 import { sealPrivateBlob } from './fileEncryption'
 
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
-const publicPurposes = ['photo', 'avatar', 'child-photo', 'child-document', 'bookkeeping', 'intake', 'learning-plan']
+const publicPurposes = ['photo', 'avatar', 'child-photo', 'child-document', 'bookkeeping', 'intake', 'learning-plan', 'invoice-pdf']
 export function validateFileBytes(bytes: Uint8Array, mimeType: string) {
   if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) throw new Error('Upload a file of up to 8 MiB.')
   const prefix = (...values: number[]) => values.every((value, i) => bytes[i] === value)
@@ -65,8 +65,10 @@ export const uploadFile = action({
     if (!publicPurposes.includes(purpose)) throw new Error('Invalid upload purpose.')
     if (purpose === 'bookkeeping' && membership.role !== 'admin') throw new Error('Only the owner/director can upload bookkeeping documents.')
     if (purpose === 'learning-plan' && membership.role !== 'admin') throw new Error('Only the owner/director can upload family schedules and learning plans.')
+    if (purpose === 'invoice-pdf' && membership.role !== 'admin') throw new Error('Only the owner/director can upload invoices.')
+    if (purpose === 'invoice-pdf' && mimeType !== 'application/pdf') throw new Error('Invoices must be PDF files.')
     if (['photo', 'intake'].includes(purpose) && !['admin', 'staff'].includes(membership.role || '')) throw new Error('Educator or director access required.')
-    if (!['child-document', 'bookkeeping', 'intake', 'learning-plan'].includes(purpose) && !mimeType.startsWith('image/')) throw new Error('Choose an image for this upload.')
+    if (!['child-document', 'bookkeeping', 'intake', 'learning-plan', 'invoice-pdf'].includes(purpose) && !mimeType.startsWith('image/')) throw new Error('Choose an image for this upload.')
     if ((base64 === undefined) === (raw === undefined)) throw new Error('Provide exactly one file payload.')
     let bytes: Uint8Array
     if (raw !== undefined) bytes = new Uint8Array(raw)

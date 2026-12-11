@@ -177,3 +177,29 @@ test('Families only with email enabled delivers a single copy through the announ
     else process.env.MITTEN_SMTP_PASSWORD = previousPassword
   }
 })
+
+test('an announcement to one chosen family reaches only that child’s guardians', async () => {
+  const c = fixture(); c.rows.get('a').first = 'Ava'
+  const posted = await api.post.handler(c, { title: 'Pick-up change', body: 'Please use the side door today.', audience: 'selected', childIds: ['a'], email: true })
+  assert.equal(posted.queued, 1)
+  assert.deepEqual(emails(c).map(row => row.userId), ['pa'])
+  for (const uid of ['pa', 'pb']) assert.equal((await api.list.handler(as(c, uid), {})).items.length, 1)
+  for (const uid of ['staff', 'ps', 'pr', 'foreign-parent']) assert.equal((await api.list.handler(as(c, uid), {})).items.length, 0)
+  const own = await api.list.handler(c, {})
+  assert.equal(own.items[0].audience, 'selected'); assert.deepEqual(own.items[0].childNames, ['Ava'])
+})
+
+test('a chosen-family announcement needs real, current children of this daycare', async () => {
+  const c = fixture()
+  await assert.rejects(api.post.handler(c, { title: 'x', body: 'y', audience: 'selected', childIds: [], email: false }), /at least one family/)
+  await assert.rejects(api.post.handler(c, { title: 'x', body: 'y', audience: 'selected', email: false }), /at least one family/)
+  await assert.rejects(api.post.handler(c, { title: 'x', body: 'y', audience: 'selected', childIds: ['foreign-child'], email: false }), /no longer enrolled/)
+  await assert.rejects(api.post.handler(c, { title: 'x', body: 'y', audience: 'selected', childIds: ['r'], email: false }), /no longer enrolled/)
+})
+
+test('educators never receive announcements meant for chosen families', async () => {
+  const c = fixture()
+  await api.post.handler(c, { title: 'Private', body: 'Just for one family.', audience: 'selected', childIds: ['a'], email: true })
+  assert.equal((await api.list.handler(as(c, 'staff'), {})).items.length, 0)
+  assert.equal(emails(c).some(row => row.userId === 'staff'), false)
+})
