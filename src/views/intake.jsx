@@ -76,7 +76,7 @@ export function IntakeDesk() {
     try {
       const i = childrenList.length, allergies = fields.allergies.split(',').map(value => value.trim()).filter(Boolean)
       if (!childId) {
-        const res = await enrollChild({ first, name: `${first} ${fields.childLast.trim()}`.trim(), age: fields.childAge.trim() || (fields.childDob ? `b. ${fields.childDob}` : 'Not provided'), room, emoji: EMOJIS[i % EMOJIS.length], color: COLORS[i % COLORS.length], parent: fields.parentName.trim() || 'Parent', allergies })
+        const res = await enrollChild({ first, name: `${first} ${fields.childLast.trim()}`.trim(), age: fields.childAge.trim() || 'Not provided', ...(fields.childDob ? { dateOfBirth: fields.childDob } : {}), room, emoji: EMOJIS[i % EMOJIS.length], color: COLORS[i % COLORS.length], parent: fields.parentName.trim() || 'Parent', allergies })
         if (res?.redirecting) return
         if (!(res?.ok || res?.billingSkipped) || !res.childId) throw new Error('The enrolment did not return a child record. Check Children before trying a new intake.')
         childId = res.childId
@@ -85,7 +85,7 @@ export function IntakeDesk() {
       const emergencyContacts = []
       if (fields.parentPhone.trim()) emergencyContacts.push({ name: fields.parentName.trim(), relationship: 'Parent / guardian', phone: fields.parentPhone.trim() })
       if (fields.emergencyName.trim()) emergencyContacts.push({ name: fields.emergencyName.trim(), relationship: 'Emergency contact', phone: fields.emergencyPhone.trim() })
-      await updateProfile({ id: childId, name: `${first} ${fields.childLast.trim()}`.trim(), age: fields.childAge.trim() || (fields.childDob ? `b. ${fields.childDob}` : 'Not provided'), room, allergies, dateOfBirth: fields.childDob || '', emergencyContacts, careInstructions: fields.notes.trim() })
+      await updateProfile({ id: childId, name: `${first} ${fields.childLast.trim()}`.trim(), room, allergies, dateOfBirth: fields.childDob || '', emergencyContacts, careInstructions: fields.notes.trim() })
       const { token, emailQueued } = await generateInvite('parent', fields.parentName.trim() || `${first}'s family`, childId, email)
       setResult({ childName: first, parentName: fields.parentName.trim(), email, emailQueued: !!emailQueued, linked: true, link: `${window.location.origin}/join?t=${token}` })
       setStep('done')

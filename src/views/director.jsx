@@ -17,6 +17,7 @@ import AvatarUpload from '../components/AvatarUpload.jsx'
 import { MembershipManager, ChildEnrollmentControls, ReleasedChildren } from '../components/AccessManagement.jsx'
 import { CareProfilePanel } from './care.jsx'
 import { GuardianManager } from './today.jsx'
+import { birthdayWhen, birthdayLine } from '../lib/birthdays.js'
 import { EducatorTeam } from '../components/EducatorAttendance.jsx'
 import { financials, childProfiles, families } from '../data/mockData.js'
 
@@ -238,6 +239,7 @@ function RealFamilies() {
                 <div className="truncate font-extrabold text-slate-800">{c.name}</div>
                 <div className="truncate text-xs font-bold text-slate-400">{c.age} · {c.room} · {c.parent}</div>
               </div>
+              {c.birthday && c.birthday.daysUntil <= 14 && <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${c.birthday.today ? 'bg-coral-500 text-white' : 'bg-coral-400/15 text-coral-600'}`}><span aria-hidden="true">🎂 </span>{birthdayWhen(c.birthday)}</span>}
               {c.allergies?.length > 0 && <span title="Allergy on file"><AlertTriangle size={16} className="text-coral-500" /></span>}
               <ChevronRight size={18} className="text-slate-300" />
             </motion.button>
@@ -263,6 +265,7 @@ function RealChildProfile({ child, roster, onBack }) {
           <div className="min-w-0">
             <h2 className="text-3xl text-slate-800">{child.name}</h2>
             <p className="text-sm font-medium text-slate-500">{child.age} · {child.room}</p>
+            <p className="mt-1 text-xs font-semibold text-slate-400">{child.dateOfBirth ? `Born ${new Date(child.dateOfBirth + 'T12:00:00Z').toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })}${child.birthday ? ` · ${birthdayLine(child)}` : ''}` : 'No birthday on file yet. Add it under Edit care profile below.'}</p>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3 border-t border-line p-4 sm:grid-cols-4">

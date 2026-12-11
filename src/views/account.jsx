@@ -404,7 +404,7 @@ function ChildrenPanel({ initialOpen = false }) {
   const { childrenList, enrollChild, removeChild, facility, pushToast } = useApp()
   const [open, setOpen] = useState(initialOpen)
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState({ first: '', last: '', age: '3 yrs', room: 'Preschool', parent: '', allergies: '', tuition: '' })
+  const [form, setForm] = useState({ first: '', last: '', dob: '', age: '', room: 'Preschool', parent: '', allergies: '', tuition: '' })
   const remaining = facility ? facility.remainingFree : 0
 
   const add = async (e) => {
@@ -416,7 +416,7 @@ function ChildrenPanel({ initialOpen = false }) {
       const res = await enrollChild({
         first: form.first.trim(),
         name: `${form.first.trim()} ${form.last.trim()}`.trim(),
-        age: form.age,
+        ...(form.dob ? { dateOfBirth: form.dob } : { age: form.age.trim() || 'Not provided' }),
         room: form.room,
         emoji: EMOJIS[i % EMOJIS.length],
         color: COLORS[i % COLORS.length],
@@ -426,7 +426,7 @@ function ChildrenPanel({ initialOpen = false }) {
       })
       if (res?.redirecting) return // off to Stripe
       if (res?.ok || res?.billingSkipped) {
-        setForm({ first: '', last: '', age: '3 yrs', room: 'Preschool', parent: '', allergies: '', tuition: '' })
+        setForm({ first: '', last: '', dob: '', age: '', room: 'Preschool', parent: '', allergies: '', tuition: '' })
         setOpen(false)
       }
     } catch (e) {
@@ -453,7 +453,10 @@ function ChildrenPanel({ initialOpen = false }) {
           <form onSubmit={add} className="grid gap-3 sm:grid-cols-2">
             <input className="input" placeholder="First name" value={form.first} onChange={(e) => setForm({ ...form, first: e.target.value })} required />
             <input className="input" placeholder="Last name" value={form.last} onChange={(e) => setForm({ ...form, last: e.target.value })} />
-            <input className="input" placeholder="Age (e.g. 3 yrs)" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} />
+            <label className="block text-sm font-semibold text-slate-600">Date of birth
+              <input className="input mt-1" type="date" max={new Date().toISOString().slice(0, 10)} value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} />
+              <span className="mt-1 block text-xs font-medium text-slate-400">{form.dob ? 'Age is worked out from this and keeps updating.' : 'Age stays up to date automatically.'}</span>
+            </label>
             <select className="input" value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })}>
               {ROOMS.map((r) => <option key={r}>{r}</option>)}
             </select>

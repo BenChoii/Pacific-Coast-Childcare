@@ -6,6 +6,7 @@ import { resolveFacilityId, requireAdmin, requireFacility, childBelongsToParent 
 import { attendanceForDate, summarizeAttendance, closeAttendanceForEnrolmentChange } from './roster'
 import { checkedDate, localDate, cleanText, authorizedChild, dateWindow } from './workflowUtils'
 import { assertOwnedUpload } from './files'
+import { withDerivedAge, ageLabel } from './childAge'
 import { recordOwnerEvent } from './notifications'
 
 function guardianIdsOf(child: {parentUserId?: Id<'users'>; guardianUserIds?: Id<'users'>[]}) {
@@ -32,6 +33,7 @@ export const list = query({
     const legacyPhotos = await ctx.db.query('photos').withIndex('by_facility', q => q.eq('facilityId', fid)).filter(q => q.and(q.gte(q.field('_creationTime'), window.start), q.lt(q.field('_creationTime'), window.end))).collect()
     const dayPhotos = [...new Map([...explicitPhotos, ...legacyPhotos].map(p => [p._id, p])).values()]
     const out = []
+    const todayLocal = localDate(Date.now(), facility)
     const uid = await getAuthUserId(ctx)
     const member = uid ? await ctx.db.get(uid) : null
     for (const d of docs.filter((child) => !child.archivedAt && (member?.role !== 'parent' || childBelongsToParent(child, uid)))) {
@@ -44,7 +46,7 @@ export const list = query({
       const mood = activities.filter(a => a.mood).sort((a,b) => (b.occurredAt || b._creationTime) - (a.occurredAt || a._creationTime))[0]?.mood || null
       const photoCount = dayPhotos.filter(p => p.childId === _id && localDate(p.createdAt || p._creationTime, facility) === date).length
       const careSummary = { date, mealCount: activities.filter(a => a.type === 'meal').length, napMinutes: recordedNaps.length ? recordedNaps.reduce((n,a) => n + (a.durationMinutes || 0), 0) : null, photoCount, mood }
-      out.push({ id: _id, ...rest, ...state, mood: facility?.isDemo ? d.mood : mood, napMinutes: facility?.isDemo ? d.napMinutes : careSummary.napMinutes, photosToday: facility?.isDemo ? d.photosToday : photoCount, careSummary, imageId: imageId || undefined, imageUrl: facility?.isDemo && imageId ? await ctx.storage.getUrl(imageId) : null })
+      out.push({ id: _id, ...withDerivedAge(rest, todayLocal), ...state, mood: facility?.isDemo ? d.mood : mood, napMinutes: facility?.isDemo ? d.napMinutes : careSummary.napMinutes, photosToday: facility?.isDemo ? d.photosToday : photoCount, careSummary, imageId: imageId || undefined, imageUrl: facility?.isDemo && imageId ? await ctx.storage.getUrl(imageId) : null })
     }
     return out
   },
@@ -70,7 +72,8 @@ export const insert = internalMutation({
     facilityId: v.id('facilities'),
     first: v.string(),
     name: v.string(),
-    age: v.string(),
+    age: v.optional(v.string()),
+    dateOfBirth: v.optional(v.string()),
     room: v.string(),
     emoji: v.string(),
     color: v.string(),
@@ -78,7 +81,11 @@ export const insert = internalMutation({
     allergies: v.array(v.string()),
     monthlyTuition: v.optional(v.number()),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { age: typedAge, dateOfBirth, ...args }) => {
+    const facility = await ctx.db.get(args.facilityId)
+    const today = localDate(Date.now(), facility)
+    if (dateOfBirth && (!ageLabel(dateOfBirth, today))) throw new Error('Choose a valid date of birth that is not in the future.')
+    const age = (dateOfBirth && ageLabel(dateOfBirth, today)) || typedAge || 'Not provided'
     const all = await ctx.db
       .query('children')
       .withIndex('by_facility', (q) => q.eq('facilityId', args.facilityId))
@@ -86,6 +93,8 @@ export const insert = internalMutation({
     const order = all.length ? Math.max(...all.map((c) => c.order)) + 1 : 0
     const childId = await ctx.db.insert('children', {
       ...args,
+      age,
+      ...(dateOfBirth ? { dateOfBirth } : {}),
       status: 'checked-out',
       checkInTime: '—',
       mood: '—',
@@ -252,6 +261,8 @@ export const updateProfile = mutation({
     if (fields.dateOfBirth !== undefined) {
       if (fields.dateOfBirth && (checkedDate(fields.dateOfBirth, facility) > localDate(Date.now(), facility))) throw new Error('Date of birth cannot be in the future.')
       patch.dateOfBirth = fields.dateOfBirth || undefined
+      const derived = fields.dateOfBirth ? ageLabel(fields.dateOfBirth, localDate(Date.now(), facility)) : null
+      if (derived) patch.age = derived
     }
     if (fields.allergies !== undefined) {
       if (fields.allergies.length > 30) throw new Error('Use up to 30 allergy/care alerts.')

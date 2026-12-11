@@ -11,6 +11,7 @@ import AvatarUpload from '../components/AvatarUpload.jsx'
 import { ParentContact } from '../components/ParentContact.jsx'
 import ParentScheduleSpotlight from '../components/ParentScheduleSpotlight.jsx'
 import { AnnouncementBanner } from '../components/Announcements.jsx'
+import { ChildBirthdayBanner } from '../components/Birthdays.jsx'
 
 function useSelectedChild(){
   const {childrenList,activeChildId,setActiveChildId}=useApp()
@@ -54,6 +55,7 @@ export function FamilyToday(){
   return <div className="min-w-0 space-y-5">
     <SectionHeader eyebrow={`Family · ${today}`} title={`Hello, ${(viewer?.name||'there').split(' ')[0]}`} subtitle={`${child.first}’s day, from the classroom records`}/>
     <ChildPicker {...{kids,child,select}}/>
+    <ChildBirthdayBanner child={child}/>
     <AnnouncementBanner/>
     <ParentScheduleSpotlight child={child} plans={plans} events={events||[]} timeZone={facility?.timezone} onCalendar={()=>setView('calendar')}/>
     <ParentContact compact/>
