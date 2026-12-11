@@ -535,15 +535,16 @@ function FamilyPanel() {
       const r = await generateInvite(role, child?.name, role === 'parent' ? child.id : undefined, email || undefined)
       setCreated({ role, url: `${origin()}/join?t=${r.token}`, token: r.token, email, emailQueued: !!r.emailQueued, childName: child?.name })
       setInviteEmail('')
-      if (r.emailQueued) pushToast(`Invitation emailed to ${email}`, { emoji: '✉️', tone: 'mint' })
+      if (r.emailQueued) pushToast(`Sending the invitation to ${email}`, { emoji: '✉️', tone: 'mint' })
     } catch (e) { setError(e?.data || e?.message?.replace(/^.*Uncaught Error: /, '').split('\n')[0] || 'The invitation could not be created. Please try again.') }
     finally { setBusy('') }
   }
   const resend = async (id, email) => {
     setError('')
-    try { const r = await resendEmail({ id }); pushToast(r?.queued ? `Invitation emailed to ${email}` : 'This address cannot receive email.', { emoji: '✉️', tone: r?.queued ? 'mint' : 'coral' }) }
+    try { const r = await resendEmail({ id }); pushToast(r?.queued ? `Sending the invitation to ${email} again` : 'This address cannot receive email.', { emoji: '✉️', tone: r?.queued ? 'mint' : 'coral' }) }
     catch (e) { setError(e?.data || 'The email could not be resent. Create a new invitation.') }
   }
+  const liveInvite = created ? invites.find(inv => inv.token === created.token) : null
   const emailLabel = (inv) => !inv.email ? null
     : inv.emailStatus === 'sent' ? `Emailed to ${inv.email}`
     : inv.emailStatus === 'failed' ? `Email to ${inv.email} failed`
@@ -585,7 +586,7 @@ function FamilyPanel() {
       {created && (
         <Card>
           <div className="font-extrabold text-slate-800">{created.role === 'parent' ? `Invitation for ${created.childName || 'this family'}` : 'Educator invitation'} is ready</div>
-          <p className="mt-1 text-xs font-bold text-slate-400">{created.emailQueued ? `We are emailing it to ${created.email}. You can also share the link below.` : created.email ? `${created.email} cannot receive email from Mitten, so share the link below.` : 'Send this link to them by text or email.'}</p>
+          <p className="mt-1 text-xs font-bold text-slate-400">{created.emailQueued ? (liveInvite?.emailStatus === 'sent' ? `Emailed to ${created.email}. You can also share the link below.` : liveInvite?.emailStatus === 'failed' ? `The email to ${created.email} did not go out. Copy or share the link below so they can join now.` : `Sending to ${created.email}… You can also share the link below.`) : created.email ? `${created.email} cannot receive email from Mitten, so share the link below.` : 'Send this link to them by text or email.'}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-slate-50 p-2 pl-4">
             <input readOnly aria-label="Invitation link" value={created.url} onFocus={e => e.target.select()} className="min-w-0 flex-1 basis-40 bg-transparent font-mono text-sm font-semibold text-slate-600" />
             <button onClick={() => copy(created.url, created.token)} className="btn-primary !py-2 text-sm">{copied === created.token ? <Check size={15} /> : <Copy size={15} />} Copy</button>
