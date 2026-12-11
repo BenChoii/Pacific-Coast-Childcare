@@ -23,7 +23,7 @@ function UploadForm({ onDone }) {
   const { childrenList, uploadImage, pushToast } = useApp()
   const create = useMutation(api.invoiceFiles.create)
   const [childId, setChildId] = useState(''), [title, setTitle] = useState(monthTitle()), [amount, setAmount] = useState(''), [dueDate, setDueDate] = useState('')
-  const [paid, setPaid] = useState(false), [file, setFile] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [paid, setPaid] = useState(false), [tell, setTell] = useState(true), [file, setFile] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const picker = useRef(null)
   const child = childrenList.find(c => c.id === childId)
   const unlinked = child && !child.parentUserId && !(child.guardianUserIds || []).length
@@ -40,7 +40,7 @@ function UploadForm({ onDone }) {
     setBusy(true); setError('')
     try {
       const storageId = await uploadImage(file, 'invoice-pdf')
-      await create({ childId, title: title.trim(), storageId, fileName: file.name, size: file.size, ...(amount !== '' ? { amount: Number(amount) } : {}), ...(dueDate ? { dueDate } : {}), status: paid ? 'paid' : 'unpaid' })
+      await create({ childId, title: title.trim(), storageId, fileName: file.name, size: file.size, ...(amount !== '' ? { amount: Number(amount) } : {}), ...(dueDate ? { dueDate } : {}), status: paid ? 'paid' : 'unpaid', notify: tell })
       pushToast(`Invoice added for ${child.first || child.name}.`, { emoji: '🧾', tone: 'mint' })
       setFile(null); setAmount(''); setDueDate(''); setPaid(false); setTitle(monthTitle()); onDone?.()
     } catch (e) { setError(errorText(e, 'The invoice was not uploaded. Your details are still here; please try again.')) }
@@ -71,7 +71,10 @@ function UploadForm({ onDone }) {
       <span className="min-w-0"><strong className="block truncate text-sm text-slate-800">{file ? file.name : 'Choose the invoice PDF'}</strong><span className="block text-xs text-slate-500">{file ? `${size(file.size)} · tap to choose a different file` : 'PDF up to 8 MB. Only this family will see it.'}</span></span>
       {file && <span role="button" tabIndex={0} aria-label="Remove chosen file" onClick={e => { e.stopPropagation(); setFile(null) }} onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); setFile(null) } }} className="ml-auto rounded-full p-2 text-slate-400 hover:bg-white"><X size={16}/></span>}
     </button>
-    <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-slate-700"><input type="checkbox" className="h-5 w-5" checked={paid} onChange={e => setPaid(e.target.checked)} />This invoice is already paid</label>
+    <div className="space-y-1">
+      <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-slate-700"><input type="checkbox" className="h-5 w-5" checked={paid} onChange={e => setPaid(e.target.checked)} />This invoice is already paid</label>
+      <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-slate-700"><input type="checkbox" className="h-5 w-5" checked={tell} onChange={e => setTell(e.target.checked)} />Let the family know (in the app, and by email if they have it on)</label>
+    </div>
     {error && <p role="alert" className="rounded-2xl bg-coral-400/15 px-4 py-3 text-sm font-semibold text-coral-600">{error}</p>}
     <button type="submit" className="btn-primary w-full sm:w-auto" disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin"/> : <Upload size={16}/>}{busy ? 'Uploading…' : 'Add invoice'}</button>
   </form>

@@ -5,6 +5,7 @@ import { getAuthUserId } from '@convex-dev/auth/server'
 import { childBelongsToParent, randomToken, requireAdmin, resolveFacilityId } from './lib'
 import { recordOwnerEvent } from './notifications'
 import { cleanText } from './workflowUtils'
+import { noticeAnnouncement, wantsEmail } from './familyNoticeCore'
 
 const MAX_RECIPIENTS = 500
 const MAX_ATTEMPTS = 3
@@ -80,10 +81,13 @@ export const post = mutation({
     }
     const id = await ctx.db.insert('announcements', { facilityId, title, body, audience: args.audience, ...(childIds ? { childIds } : {}), authorId: userId, authorName: user.name || undefined, emailed: args.email, createdAt })
     let queued = 0, recorded = 0
-    if (args.email && !facility.isDemo) {
+    if (!facility.isDemo) {
       const announcement = { facilityId, audience: args.audience, childIds }
       const members = await ctx.db.query('users').withIndex('by_facility', q => q.eq('facilityId', facilityId)).collect()
       const children = await ctx.db.query('children').withIndex('by_facility', q => q.eq('facilityId', facilityId)).collect()
+      // Every family it is for gets it in their notification bell, with or without an email copy.
+      await noticeAnnouncement(ctx, facilityId, members.filter(m => m.role === 'parent' && audienceIncludes(m, announcement, children)).map(m => m._id), title, body)
+      if (args.email) {
       const recipients = members.filter(m => m._id !== userId && m.role !== 'admin' && audienceIncludes(m, announcement, children) && emailAddress(m.email))
       if (recipients.length > MAX_RECIPIENTS) throw new Error('Too many email recipients for one announcement. Contact Mitten support.')
       const seenEmails = new Set<string>()
@@ -91,10 +95,11 @@ export const post = mutation({
         const email = member.email!.trim().toLowerCase()
         if (seenEmails.has(email)) continue
         seenEmails.add(email)
-        const suppressed = testAddress(email) || (member.role === 'parent' && facility.familyEmailMode === 'off')
+        const suppressed = testAddress(email) || (member.role === 'parent' && (facility.familyEmailMode === 'off' || !wantsEmail(member, 'announcement')))
         const row = await ctx.db.insert('announcementEmails', { facilityId, announcementId: id, userId: member._id, status: suppressed ? 'recorded' : 'pending', attempts: 0, createdAt, updatedAt: createdAt })
         if (suppressed) recorded++
         else { await ctx.scheduler.runAfter(0, internal.announcements.deliver, { id: row }); queued++ }
+      }
       }
     }
     await recordOwnerEvent(ctx, { facilityId, actorId: userId, type: 'announcement.posted', summary: `Posted an announcement to ${args.audience === 'everyone' ? 'everyone' : args.audience === 'families' ? 'families' : args.audience === 'selected' ? `${childIds!.length} chosen ${childIds!.length === 1 ? 'child’s family' : 'children’s families'}` : 'educators'}${args.email ? `, with ${queued} email copies` : ''}.` })
@@ -151,7 +156,7 @@ export const claim = internalMutation({
     const facility = await ctx.db.get(row.facilityId), announcement = await ctx.db.get(row.announcementId), member = await ctx.db.get(row.userId)
     const children = await ctx.db.query('children').withIndex('by_facility', q => q.eq('facilityId', row.facilityId)).collect()
     // Recheck membership at delivery time: a release or deletion stops a queued email.
-    if (!facility || facility.isDemo || !announcement || !audienceIncludes(member, announcement, children) || !emailAddress(member?.email) || testAddress(member!.email!) || (member!.role === 'parent' && facility.familyEmailMode === 'off')) {
+    if (!facility || facility.isDemo || !announcement || !audienceIncludes(member, announcement, children) || !emailAddress(member?.email) || testAddress(member!.email!) || (member!.role === 'parent' && (facility.familyEmailMode === 'off' || !wantsEmail(member, 'announcement')))) {
       await ctx.db.patch(id, { status: 'skipped', deliveryToken: undefined, sendingAt: undefined, updatedAt: Date.now() }); return null
     }
     const deliveryToken = randomToken()

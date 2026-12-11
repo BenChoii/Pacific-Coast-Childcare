@@ -5,6 +5,7 @@ import { childBelongsToParent, requireAdmin, resolveFacilityId } from './lib'
 import { assertOwnedUpload } from './files'
 import { cleanText, validDate, localDate } from './workflowUtils'
 import { recordOwnerEvent } from './notifications'
+import { noticeInvoice } from './familyNoticeCore'
 
 const shape = (doc: any, child: any) => ({
   id: doc._id, childId: doc.childId, childName: child?.name || 'Child', family: child?.parent || '',
@@ -32,6 +33,7 @@ export const create = mutation({
   args: {
     childId: v.id('children'), title: v.string(), storageId: v.id('_storage'), fileName: v.string(), size: v.number(),
     amount: v.optional(v.number()), dueDate: v.optional(v.string()), status: v.optional(v.union(v.literal('unpaid'), v.literal('paid'))),
+    notify: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const { facilityId, userId, facility } = await requireAdmin(ctx)
@@ -47,6 +49,7 @@ export const create = mutation({
       ...(args.dueDate ? { dueDate: args.dueDate } : {}), status, ...(status === 'paid' ? { paidOn: localDate(now, facility) } : {}),
       storageId: args.storageId, fileName: cleanText(args.fileName, 'File name', 160, true), size: args.size, uploadedBy: userId, createdAt: now, updatedAt: now,
     })
+    if (args.notify) await noticeInvoice(ctx, facilityId, args.childId, title)
     await recordOwnerEvent(ctx, { facilityId, actorId: userId, type: 'invoice.uploaded', summary: `Uploaded invoice "${title}" for ${child.name}.` })
     return { id }
   },

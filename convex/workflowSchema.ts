@@ -3,6 +3,19 @@ import { v } from 'convex/values'
 
 // Additive workflow tables. Existing fields remain readable during migration.
 export const workflowTables = {
+  // In-app notices for families (the bell). Photos and daily updates merge into one notice per day.
+  familyNotices: defineTable({
+    facilityId: v.id('facilities'), userId: v.id('users'), kind: v.string(), title: v.string(), body: v.string(),
+    view: v.string(), childId: v.optional(v.id('children')), refKey: v.optional(v.string()), count: v.number(),
+    emailedAt: v.optional(v.number()), createdAt: v.number(), updatedAt: v.number(), readAt: v.optional(v.number()),
+  }).index('by_user', ['userId', 'updatedAt']).index('by_ref', ['userId', 'refKey']),
+  // Outbox for notification emails (messages, reminders, daily summaries, invoices).
+  noticeEmails: defineTable({
+    facilityId: v.id('facilities'), userId: v.id('users'), kind: v.string(), refKey: v.optional(v.string()),
+    subject: v.string(), heading: v.string(), lines: v.array(v.string()), ctaLabel: v.string(), ctaPath: v.string(),
+    status: v.string(), attempts: v.number(), createdAt: v.number(), updatedAt: v.number(),
+    sendingAt: v.optional(v.number()), deliveryToken: v.optional(v.string()), sentAt: v.optional(v.number()), error: v.optional(v.string()),
+  }).index('by_status', ['status']).index('by_ref', ['userId', 'refKey']),
   // PDF invoices the director prepared herself, shared with one child's family.
   invoiceDocuments: defineTable({
     facilityId: v.id('facilities'), childId: v.id('children'), title: v.string(),

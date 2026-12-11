@@ -4,6 +4,7 @@ import type { Id } from './_generated/dataModel'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { resolveFacilityId, requireStaff, requireRecord, childBelongsToParent } from './lib'
 import { recordOwnerEvent } from './notifications'
+import { noticeMessage } from './familyNoticeCore'
 import { boundedLimit, cleanText, displayTime, facilityChildren } from './workflowUtils'
 
 async function access(ctx: any, conversationId: Id<'conversations'>) {
@@ -59,6 +60,7 @@ export const send = mutation({
     const id = await ctx.db.insert('messages', { facilityId: fid, conversationId, from: 'me', authorId: uid || undefined, authorName: user?.name || undefined, authorRole: user?.role || undefined,
       text: content, time: uid ? displayTime(sentAt, await ctx.db.get(fid)) : cleanText(time || displayTime(sentAt), 'Time', 40, true), sentAt, sequence })
     await ctx.db.patch(conversationId, { lastSequence: sequence, unread: uid ? 0 : (conversation.unread || 0) + 1 })
+    if (uid && ['admin', 'staff'].includes(user?.role || '') && conversation.parentUserId) await noticeMessage(ctx, fid, conversation.parentUserId, conversationId, user?.name || 'your daycare', content)
     if (uid && user?.role !== 'admin') await recordOwnerEvent(ctx, { facilityId: fid, actorId: uid, type: 'message_sent', summary: `${user?.name || 'A member'} sent a message in the family conversation.` })
     return id
   },

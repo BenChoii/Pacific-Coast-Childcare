@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
+import { useMutation, useQuery } from 'convex/react'
 import {
   LogOut, Bell, Search, MessageCircle, CreditCard, Sparkles, Image as ImageIcon,
-  User, ChevronRight, CornerDownLeft,
+  User, ChevronRight, CornerDownLeft, Megaphone, CalendarDays, Sun, BellRing,
 } from 'lucide-react'
+import { api } from '../../convex/_generated/api'
 import { useApp } from '../context/AppContext.jsx'
 import { BRAND } from '../brand.js'
 import BrandLockup from './BrandLockup.jsx'
@@ -171,15 +173,25 @@ function HeaderSearch({ nav }) {
 }
 
 /* ── Notifications: derived live from messages, billing & milestones ── */
+const NOTICE_ICON = { announcement: [Megaphone, 'bg-brand-50 text-brand-600'], message: [MessageCircle, 'bg-brand-50 text-brand-600'], calendar: [CalendarDays, 'bg-grape-400/15 text-grape-600'], reminder: [BellRing, 'bg-sunshine-400/20 text-sunshine-600'], photo: [ImageIcon, 'bg-mint-400/15 text-mint-600'], update: [Sun, 'bg-sunshine-400/20 text-sunshine-600'], invoice: [CreditCard, 'bg-coral-50 text-coral-500'] }
+const ago = (at) => { const m = Math.max(0, Math.round((Date.now() - at) / 60000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) }
+
 function NotificationsBell() {
-  const { role, setView, conversations, invoices, milestones, childrenList, photos } = useApp()
+  const { role, setView, conversations, invoices, milestones, childrenList, photos, isAuthenticated } = useApp()
+  const feed = useQuery(api.familyNotify.list, role === 'parent' && isAuthenticated ? {} : 'skip')
+  const markRead = useMutation(api.familyNotify.markRead)
   const [open, setOpen] = useState(false)
   const ref = useDismiss(open, () => setOpen(false))
 
   const childName = (id) => childrenList.find((c) => c.id === id)?.first
   const items = useMemo(() => {
     const out = []
-    conversations.filter((c) => c.unread > 0).forEach((c) =>
+    // Families get a real feed: announcements, messages, photos, calendar changes and reminders.
+    ;(role === 'parent' ? feed?.items || [] : []).forEach((n) => {
+      const [Icon, tone] = NOTICE_ICON[n.kind] || NOTICE_ICON.announcement
+      out.push({ key: 'n' + n.id, icon: Icon, tone, title: n.title, sub: `${n.body}${n.count > 1 ? ` · ${n.count} new` : ''} · ${ago(n.updatedAt)}`, unread: n.unread, noticeId: n.id, go: () => setView(n.view) })
+    })
+    if (role !== 'parent') conversations.filter((c) => c.unread > 0).forEach((c) =>
       out.push({ key: 'm' + c.id, icon: MessageCircle, tone: 'bg-brand-50 text-brand-600', title: `${c.name}`, sub: c.messages[c.messages.length - 1]?.text || 'New message', count: c.unread, go: () => setView('messages'), fresh: true }))
     if (role === 'parent') {
       const due = invoices.find((i) => i.status === 'due')
@@ -188,11 +200,11 @@ function NotificationsBell() {
     ;(milestones || []).slice(0,2).forEach((m) =>
       out.push({ key: 'ms' + m.id, icon: Sparkles, tone: 'bg-grape-400/15 text-grape-600', title: `Milestone: ${m.label}`, sub: [childName(m.childId), m.date].filter(Boolean).join(' · '), go: () => setView(role === 'parent' ? 'memories' : 'milestones') }))
     const lastPhoto = photos[0]
-    if (lastPhoto) out.push({ key: 'ph' + lastPhoto.id, icon: ImageIcon, tone: 'bg-mint-400/15 text-mint-600', title: 'New photo in the feed', sub: lastPhoto.caption || 'Tap to see the latest moments', go: () => setView('photos') })
+    if (role !== 'parent' && lastPhoto) out.push({ key: 'ph' + lastPhoto.id, icon: ImageIcon, tone: 'bg-mint-400/15 text-mint-600', title: 'New photo in the feed', sub: lastPhoto.caption || 'Tap to see the latest moments', go: () => setView('photos') })
     return out.slice(0, 8)
-  }, [conversations, invoices, milestones, photos, role, childrenList])
+  }, [conversations, invoices, milestones, photos, role, childrenList, feed])
 
-  const freshCount = items.filter((i) => i.fresh).reduce((n, i) => n + (i.count || 1), 0)
+  const freshCount = role === 'parent' ? (feed?.unread || 0) + (items.some((i) => i.fresh) ? 1 : 0) : items.filter((i) => i.fresh).reduce((n, i) => n + (i.count || 1), 0)
 
   return (
     <div ref={ref} className="relative">
@@ -211,7 +223,7 @@ function NotificationsBell() {
           initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}
           className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl border border-line bg-white shadow-playful"
         >
-          <div className="border-b border-line px-4 py-3 text-sm font-extrabold text-slate-700">Notifications</div>
+          <div className="flex items-center justify-between border-b border-line px-4 py-3"><span className="text-sm font-extrabold text-slate-700">Notifications</span>{role === 'parent' && feed?.unread > 0 && <button className="text-xs font-bold text-brand-700" onClick={() => markRead({})}>Mark all read</button>}</div>
           {items.length === 0 ? (
             <div className="flex flex-col items-center px-4 py-6 text-center">
               <img src="/cinema/spots/nap.webp" alt="" className="h-20 w-20 rounded-2xl object-cover" />
@@ -221,10 +233,10 @@ function NotificationsBell() {
           ) : (
             <div className="max-h-96 overflow-y-auto p-2">
               {items.map((it) => (
-                <button key={it.key} onClick={() => { it.go(); setOpen(false) }} className="flex w-full items-start gap-3 rounded-2xl p-2.5 text-left transition hover:bg-brand-50">
+                <button key={it.key} onClick={() => { if (it.noticeId) markRead({ id: it.noticeId }); it.go(); setOpen(false) }} className={`flex w-full items-start gap-3 rounded-2xl p-2.5 text-left transition hover:bg-brand-50 ${it.unread ? 'bg-brand-50/60' : ''}`}>
                   <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${it.tone}`}><it.icon size={17} /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-extrabold text-slate-700">{it.title}</span>
+                    <span className="block truncate text-sm font-extrabold text-slate-700">{it.unread && <span aria-label="Unread" className="mr-1.5 inline-block h-2 w-2 rounded-full bg-coral-500 align-middle"/>}{it.title}</span>
                     <span className="block truncate text-xs font-semibold text-slate-400">{it.sub}</span>
                   </span>
                   {it.count ? <span className="mt-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-coral-500 px-1.5 text-[11px] font-extrabold text-white">{it.count}</span> : null}

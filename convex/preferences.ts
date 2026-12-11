@@ -6,11 +6,18 @@ import { requireFacility } from './lib'
 export const get = query({args:{},handler:async ctx => {
   const uid = await getAuthUserId(ctx)
   const user = uid ? await ctx.db.get(uid) : null
-  return {density:user?.preferences?.density || 'comfortable',textSize:user?.preferences?.textSize || 'standard'}
+  const notify=user?.preferences?.notify||{}
+  return {density:user?.preferences?.density || 'comfortable',textSize:user?.preferences?.textSize || 'standard',
+    notify:{announcements:notify.announcements!==false,messages:notify.messages!==false,calendar:notify.calendar!==false,photos:notify.photos!==false,updates:notify.updates!==false,invoices:notify.invoices!==false}}
 }})
 export const save = mutation({args:{density:v.union(v.literal('comfortable'),v.literal('compact')),textSize:v.union(v.literal('standard'),v.literal('large'))},handler:async (ctx,args)=>{
-  const {userId} = await requireFacility(ctx)
-  await ctx.db.patch(userId,{preferences:args})
+  const {userId,user} = await requireFacility(ctx)
+  await ctx.db.patch(userId,{preferences:{...(user.preferences||{}),...args}})
+}})
+// Which family notifications are also emailed. Everything stays in the app's notification bell either way.
+export const setNotify = mutation({args:{announcements:v.boolean(),messages:v.boolean(),calendar:v.boolean(),photos:v.boolean(),updates:v.boolean(),invoices:v.boolean()},handler:async (ctx,args)=>{
+  const {userId,user} = await requireFacility(ctx)
+  await ctx.db.patch(userId,{preferences:{...(user.preferences||{}),notify:args}})
 }})
 export const setOwnerEmailMode = mutation({args:{mode:v.union(v.literal('all'),v.literal('important'),v.literal('off'))},handler:async(ctx,{mode})=>{
   const {user,facilityId,facility} = await requireFacility(ctx)
