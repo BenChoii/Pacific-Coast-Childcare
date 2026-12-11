@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { api } from '../../convex/_generated/api'
 import { useApp } from '../context/AppContext.jsx'
+import { MyInvoicePdfs } from '../components/InvoicePdfs.jsx'
 import { openInvoicePrint } from '../lib/invoiceDoc.js'
 import { StatCard, Card, SectionHeader, Pill, Avatar, ProgressBar, HomeSkeleton, KnitEmpty } from '../components/ui.jsx'
 import AvatarUpload from '../components/AvatarUpload.jsx'
@@ -117,6 +118,7 @@ export function ParentBilling() {
     <div className="space-y-6">
       <SectionHeader title="Tuition & billing 💳" subtitle="Pay, review and download statements" />
 
+      <MyInvoicePdfs />
       <p className="text-sm text-slate-500">Only invoices addressed to your account appear here. Ask your daycare if the family’s billing contact needs to change.</p>
       <ParentExtrasCard />
 

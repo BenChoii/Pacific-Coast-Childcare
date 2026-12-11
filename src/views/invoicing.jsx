@@ -9,6 +9,7 @@ import {
 import { useApp } from '../context/AppContext.jsx'
 import { SectionHeader, Card, Pill } from '../components/ui.jsx'
 import { openInvoicePrint } from '../lib/invoiceDoc.js'
+import { InvoicePdfManager } from '../components/InvoicePdfs.jsx'
 
 const money = (n) => `$${Number(n || 0).toLocaleString()}`
 
@@ -22,6 +23,7 @@ export function InvoicingStudio() {
   const { facility, invoices, pushToast } = useApp()
   const [filter, setFilter] = useState('all')
   const [creating, setCreating] = useState(false)
+  const [mode, setMode] = useState('pdf')
   const confirmPaid = useMutation(api.invoices.confirmPaid)
   const voidInvoice = useMutation(api.invoices.voidInvoice)
 
@@ -39,13 +41,19 @@ export function InvoicingStudio() {
       <SectionHeader
         eyebrow="Billing"
         title="Invoices 🧾"
-        subtitle="Issue branded invoices, track e-Transfers and card payments"
-        action={
+        subtitle={mode === 'pdf' ? 'Share the invoices you prepare yourself and mark them paid' : 'Issue branded invoices, track e-Transfers and card payments'}
+        action={mode === 'made' && (
           <button onClick={() => setCreating(true)} className="btn-primary px-4 py-2 text-sm">
             <Plus size={16} /> New invoice
           </button>
-        }
+        )}
       />
+      <div role="tablist" aria-label="Invoice type" className="inline-flex rounded-full bg-slate-100 p-1">
+        {[['pdf', 'My PDF invoices'], ['made', 'Made in Mitten']].map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={mode === key} onClick={() => setMode(key)} className={`min-h-10 rounded-full px-5 text-sm font-bold transition ${mode === key ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{label}</button>
+        ))}
+      </div>
+      {mode === 'pdf' ? <InvoicePdfManager /> : <>
 
       <BillingProfileCard />
 
@@ -105,6 +113,8 @@ export function InvoicingStudio() {
           </div>
         ))}
       </Card>
+
+      </>}
 
       {creating && <CreateInvoiceSheet onClose={() => setCreating(false)} />}
     </div>

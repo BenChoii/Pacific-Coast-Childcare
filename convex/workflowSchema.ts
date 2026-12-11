@@ -3,6 +3,14 @@ import { v } from 'convex/values'
 
 // Additive workflow tables. Existing fields remain readable during migration.
 export const workflowTables = {
+  // PDF invoices the director prepared herself, shared with one child's family.
+  invoiceDocuments: defineTable({
+    facilityId: v.id('facilities'), childId: v.id('children'), title: v.string(),
+    amount: v.optional(v.number()), dueDate: v.optional(v.string()),
+    status: v.union(v.literal('unpaid'), v.literal('paid')), paidOn: v.optional(v.string()),
+    storageId: v.id('_storage'), fileName: v.string(), size: v.number(),
+    uploadedBy: v.id('users'), createdAt: v.number(), updatedAt: v.number(),
+  }).index('by_facility', ['facilityId', 'createdAt']).index('by_child', ['childId']).index('by_storage', ['storageId']),
   familyPlanEmails: defineTable({
     facilityId: v.id('facilities'), planId: v.id('parentPlans'), parentUserId: v.id('users'), revision: v.string(),
     status: v.string(), attempts: v.number(), createdAt: v.number(), updatedAt: v.number(),

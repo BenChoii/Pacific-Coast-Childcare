@@ -27,6 +27,13 @@ export const authorizeDownload = internalQuery({
         if (document) return await fileInfo(ctx, storageId, document.name || 'employee-document')
       }
     }
+    // Invoice PDFs: the director, or a guardian of the child the invoice is for.
+    const invoiceFile = await ctx.db.query('invoiceDocuments').withIndex('by_storage', q => q.eq('storageId', storageId)).first()
+    if (invoiceFile && invoiceFile.facilityId === facilityId) {
+      const child = await ctx.db.get(invoiceFile.childId)
+      if (user.role === 'admin' || (child && child.facilityId === facilityId && childBelongsToParent(child, userId))) return await fileInfo(ctx, storageId, invoiceFile.fileName, 'application/pdf')
+      throw new Error('Document not available.')
+    }
     const documents = await ctx.db.query('childDocuments').withIndex('by_facility', q => q.eq('facilityId', facilityId)).collect()
     const document = documents.find(row => row.storageId === storageId)
     if (document) {
