@@ -87,6 +87,8 @@ export default defineSchema({
     timezone: v.optional(v.string()),
     ownerEmailMode: v.optional(v.string()),
     familyEmailMode: v.optional(v.union(v.literal('on'), v.literal('off'))),
+    // The director opts in to the end-of-day summary email for families.
+    dailySummaryEmail: v.optional(v.boolean()),
     parentContactEmail: v.optional(v.string()), parentContactName: v.optional(v.string()),
     createdAt: v.number(),
   })

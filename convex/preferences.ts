@@ -19,6 +19,11 @@ export const setNotify = mutation({args:{announcements:v.boolean(),messages:v.bo
   const {userId,user} = await requireFacility(ctx)
   await ctx.db.patch(userId,{preferences:{...(user.preferences||{}),notify:args}})
 }})
+export const setDailySummary = mutation({args:{enabled:v.boolean()},handler:async(ctx,{enabled})=>{
+  const {user,facilityId} = await requireFacility(ctx)
+  if(user.role!=='admin') throw new Error('Only a director can change family emails.')
+  await ctx.db.patch(facilityId,{dailySummaryEmail:enabled})
+}})
 export const setOwnerEmailMode = mutation({args:{mode:v.union(v.literal('all'),v.literal('important'),v.literal('off'))},handler:async(ctx,{mode})=>{
   const {user,facilityId,facility} = await requireFacility(ctx)
   if(user.role!=='admin' || facility.ownerUserId!==user._id) throw new Error('Only the daycare owner can change owner email delivery.')

@@ -133,7 +133,7 @@ export const sendDailySummaries = internalMutation({
   handler: async (ctx, { now = Date.now() }) => {
     let queued = 0
     for (const facility of await ctx.db.query('facilities').collect()) {
-      if (facility.isDemo || facility.familyEmailMode === 'off' || localHour(now, facility) !== SUMMARY_HOUR) continue
+      if (facility.isDemo || facility.familyEmailMode === 'off' || !facility.dailySummaryEmail || localHour(now, facility) !== SUMMARY_HOUR) continue
       const today = localDate(now, facility)
       const { users, childrenByUser } = await guardiansOf(ctx, facility._id)
       const activities = (await ctx.db.query('activities').withIndex('by_facility_date', q => q.eq('facilityId', facility._id).eq('date', today)).collect())

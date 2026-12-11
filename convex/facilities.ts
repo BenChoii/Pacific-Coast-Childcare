@@ -36,6 +36,7 @@ export const current = query({
       name: f.name,
       timezone: f.timezone || 'America/Vancouver',
       ownerEmailMode: f.ownerEmailMode || 'all',
+      dailySummaryEmail: !!f.dailySummaryEmail,
       slug: f.slug,
       plan: f.plan,
       isDemo: !!f.isDemo,

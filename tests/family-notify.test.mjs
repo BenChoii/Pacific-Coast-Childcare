@@ -25,7 +25,7 @@ let now = T('2026-12-11T17:00:00Z'); Date.now = () => now   // 9:00 a.m. in Vanc
 function fixture() {
   now = T('2026-12-11T17:00:00Z')
   const rows = new Map([
-    ['f', { _id: 'f', table: 'facilities', name: 'Synthetic daycare', timezone: 'America/Vancouver', familyEmailMode: 'on' }],
+    ['f', { _id: 'f', table: 'facilities', name: 'Synthetic daycare', timezone: 'America/Vancouver', familyEmailMode: 'on', dailySummaryEmail: true }],
     ['owner', { _id: 'owner', table: 'users', facilityId: 'f', role: 'admin', email: 'owner@example.test' }],
     ['pa', { _id: 'pa', table: 'users', facilityId: 'f', role: 'parent', email: 'a@example.test' }],
     ['pb', { _id: 'pb', table: 'users', facilityId: 'f', role: 'parent', email: 'b@example.test', preferences: { notify: { messages: false, photos: false } } }],
@@ -132,6 +132,14 @@ test('the end-of-day summary is one email per parent, only when something happen
   await run('2026-12-12T00:50:00Z')
   assert.equal(table(c, 'noticeEmails').length, 1, 'never twice in a day')
   assert.equal(table(c, 'familyNotices').length, 0, 'the summary adds no extra bell item')
+})
+
+test('the daily summary only goes out when the director has turned it on', async () => {
+  const c = fixture(); c.rows.get('f').dailySummaryEmail = false
+  c.rows.set('m1', { _id: 'm1', table: 'activities', facilityId: 'f', childId: 'a', date: '2026-12-11', type: 'meal', title: 'Lunch' })
+  assert.equal((await notify.sendDailySummaries.handler(c, { now: T('2026-12-12T00:30:00Z') })).queued, 0)
+  c.rows.get('f').dailySummaryEmail = true
+  assert.equal((await notify.sendDailySummaries.handler(c, { now: T('2026-12-12T00:30:00Z') })).queued, 1)
 })
 
 test('delivery claims check the family again and retry failures with a reason', async () => {
