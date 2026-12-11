@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const icons = ['Smile','Moon','Apple','Camera','MessageCircle','CalendarDays','CreditCard','Clock','ChevronRight','CheckCircle2','ShieldCheck','FileText','Phone','AlertTriangle','Download','Heart','Loader2','Sparkles','Send']
 const output = await build({ stdin: { contents: `export {ParentCalendar,FamilyLearningPlan} from './src/views/parent.jsx'`, resolveDir: root, loader: 'js' }, bundle: true, write: false, platform: 'node', format: 'esm', jsx: 'automatic', logLevel: 'silent', plugins: [{ name: 'calendar-ui-boundaries', setup(b) {
-  b.onResolve({ filter: /^react$|^react\/jsx-runtime$|^convex\/react$|^framer-motion$|^lucide-react$|_generated\/api$|context\/AppContext\.jsx$|lib\/invoiceDoc\.js$|components\/ui\.jsx$|components\/AvatarUpload\.jsx$|\/finance\.jsx$|\/calendar\.jsx$|data\/mockData\.js$|lib\/careData\.js$|components\/PlanAttachments\.jsx$|components\/ClassSchedule\.jsx$|\/care\.jsx$/ }, args => ({ path: args.path, namespace: 'fixture' }))
+  b.onResolve({ filter: /^react$|^react\/jsx-runtime$|^convex\/react$|^framer-motion$|^lucide-react$|_generated\/api$|context\/AppContext\.jsx$|lib\/invoiceDoc\.js$|components\/ui\.jsx$|components\/AvatarUpload\.jsx$|\/finance\.jsx$|\/calendar\.jsx$|data\/mockData\.js$|lib\/careData\.js$|components\/PlanAttachments\.jsx$|components\/ClassSchedule\.jsx$|\/care\.jsx$|components\/InvoicePdfs\.jsx$/ }, args => ({ path: args.path, namespace: 'fixture' }))
   b.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents:
     path === 'react' ? `export const useState=initial=>{const h=globalThis.__calendarHooks,i=h.cursor++;if(!(i in h.slots))h.slots[i]=typeof initial==='function'?initial():initial;return[h.slots[i],value=>{h.slots[i]=typeof value==='function'?value(h.slots[i]):value}]};` :
     path === 'react/jsx-runtime' ? 'export const jsx=(type,props)=>({type,props}),jsxs=jsx,Fragment="fragment";' :
@@ -21,6 +21,7 @@ const output = await build({ stdin: { contents: `export {ParentCalendar,FamilyLe
     path.endsWith('/invoiceDoc.js') ? 'export const openInvoicePrint=()=>{};' :
     path.endsWith('/ui.jsx') ? 'export const StatCard="StatCard",Card="Card",SectionHeader="SectionHeader",Pill="Pill",Avatar="Avatar",ProgressBar="ProgressBar",HomeSkeleton="HomeSkeleton",KnitEmpty="KnitEmpty";' :
     path.endsWith('/AvatarUpload.jsx') ? 'export default "AvatarUpload";' :
+    path.endsWith('/InvoicePdfs.jsx') ? 'export const MyInvoicePdfs="MyInvoicePdfs";' :
     path.endsWith('/finance.jsx') ? 'export const ParentExtrasCard="ParentExtrasCard";' :
     path.endsWith('/calendar.jsx') ? 'export const CalendarEntry="CalendarEntry",MonthCalendar="MonthCalendar",localDateLabel=date=>date;' :
     path.endsWith('/mockData.js') ? 'export const ACTIVITY_TYPES=[];' :
