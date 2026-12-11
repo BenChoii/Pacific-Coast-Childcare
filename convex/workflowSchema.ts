@@ -20,7 +20,9 @@ export const workflowTables = {
   // Director broadcasts to everyone, families only or educators only.
   announcements: defineTable({
     facilityId: v.id('facilities'), title: v.string(), body: v.string(),
-    audience: v.union(v.literal('everyone'), v.literal('families'), v.literal('staff')),
+    audience: v.union(v.literal('everyone'), v.literal('families'), v.literal('staff'), v.literal('selected')),
+    // For audience 'selected': the children whose families receive it.
+    childIds: v.optional(v.array(v.id('children'))),
     authorId: v.id('users'), authorName: v.optional(v.string()), emailed: v.boolean(), createdAt: v.number(),
   }).index('by_facility', ['facilityId', 'createdAt']),
   announcementReads: defineTable({
