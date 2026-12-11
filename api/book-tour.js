@@ -10,7 +10,7 @@
 // mitten.care/api/book-tour. Env vars (set on the `pacific-coast-childcare`
 // Vercel project): MITTEN_SMTP_PASSWORD (required), plus optional overrides
 // MITTEN_SMTP_HOST / MITTEN_SMTP_PORT / MITTEN_SMTP_USER / MITTEN_FROM / OWNER_EMAIL.
-import nodemailer from 'nodemailer'
+import { sendMail, mailConfigured } from './_mail.js'
 
 const SMTP_HOST = process.env.MITTEN_SMTP_HOST || 'mail.spacemail.com'
 const SMTP_PORT = Number(process.env.MITTEN_SMTP_PORT || 465)
@@ -124,27 +124,22 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Please include your name and a valid email address.' })
   }
 
-  if (!SMTP_PASS) {
-    console.error('book-tour: MITTEN_SMTP_PASSWORD not set')
+  if (!mailConfigured()) {
+    console.error('book-tour: no email provider configured')
     return res.status(503).json({ error: 'Booking email is not configured yet. Please call us at ' + ACADEMY.phone + '.' })
   }
-
-  const transporter = nodemailer.createTransport({
-    host: SMTP_HOST, port: SMTP_PORT, secure: SMTP_PORT === 465,
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-  })
 
   const from = `${ACADEMY.name} <${FROM_EMAIL}>`
   const parent = parentEmail(d)
   const owner = ownerEmail(d)
 
-  try {
-    await Promise.all([
-      transporter.sendMail({ from, to: d.email, replyTo: ACADEMY.email, subject: parent.subject, html: parent.html, text: parent.text }),
-      transporter.sendMail({ from: `Mitten <${FROM_EMAIL}>`, to: OWNER_EMAIL, replyTo: `${d.name} <${d.email}>`, subject: owner.subject, html: owner.html, text: owner.text }),
-    ])
-  } catch (err) {
-    console.error('book-tour send failed:', err?.message || err)
+  const sent = await Promise.all([
+    sendMail({ from, to: d.email, replyTo: ACADEMY.email, subject: parent.subject, html: parent.html, text: parent.text }),
+    sendMail({ from: `Mitten <${FROM_EMAIL}>`, to: OWNER_EMAIL, replyTo: `${d.name} <${d.email}>`, subject: owner.subject, html: owner.html, text: owner.text }),
+  ])
+  const failed = sent.find(result => !result.ok)
+  if (failed) {
+    console.error('book-tour send failed:', failed.code)
     return res.status(502).json({ error: 'We could not send your confirmation just now. Please call us at ' + ACADEMY.phone + '.' })
   }
 

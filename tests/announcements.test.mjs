@@ -131,6 +131,17 @@ test('relay requires the private key and sends the announcement text', async () 
   assert.match(sent[0].text, /Bring a blanket\./); assert.match(sent[0].text, /open=messages/)
 })
 
+test('relay says why a copy failed so the director can see it', async () => {
+  process.env.MITTEN_OWNER_EVENTS_KEY = 'k'; process.env.MITTEN_SMTP_PASSWORD = 'p'
+  delete process.env.RESEND_API_KEY
+  globalThis.__announcementMailFactory = () => ({ sendMail: async () => { throw Object.assign(new Error('Invalid login'), { code: 'EAUTH', responseCode: 535 }) } })
+  const event = { id: 'abc124', email: 'parent@example.test', facility: 'Synthetic daycare', title: 'Pajama day', body: 'Friday.', author: 'Director' }
+  const res = fakeResponse(); await relay({ method: 'POST', headers: { authorization: 'Bearer k' }, body: event }, res)
+  assert.equal(res.state.status, 502)
+  assert.equal(JSON.stringify(res.state.body ?? res.state.json ?? res.state).includes('smtp-sign-in-rejected'), true)
+  assert.equal(JSON.stringify(res.state).includes('parent@example.test'), false)
+})
+
 test('Families only with email enabled delivers a single copy through the announcement worker and relay', async () => {
   const previousFetch = globalThis.fetch
   const previousMailFactory = globalThis.__announcementMailFactory

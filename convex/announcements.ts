@@ -35,10 +35,23 @@ export const list = query({
     const visible = rows.filter(row => audienceIncludes(user, row, children)).slice(0, 30)
     const read = await ctx.db.query('announcementReads').withIndex('by_user', q => q.eq('userId', uid)).first()
     const seen = read?.lastSeenAt || 0
+    const canPost = user?.role === 'admin'
+    // Directors see how many copies went out, failed or are still on the way.
+    const delivery = new Map<string, { sent: number, failed: number, waiting: number, reason?: string }>()
+    if (canPost) for (const row of visible.filter(item => item.emailed).slice(0, 10)) {
+      const copies = await ctx.db.query('announcementEmails').withIndex('by_announcement', q => q.eq('announcementId', row._id)).take(MAX_RECIPIENTS)
+      const tally = { sent: 0, failed: 0, waiting: 0, reason: undefined as string | undefined }
+      for (const copy of copies) {
+        if (copy.status === 'sent') tally.sent++
+        else if (copy.status === 'failed') { tally.failed++; tally.reason ||= copy.error }
+        else if (['pending', 'retrying', 'sending'].includes(copy.status)) tally.waiting++
+      }
+      delivery.set(row._id, tally)
+    }
     return {
-      canPost: user?.role === 'admin',
+      canPost,
       unread: visible.filter(row => row.createdAt > seen && row.authorId !== uid).length,
-      items: visible.map(row => ({ id: row._id, title: row.title, body: row.body, audience: row.audience, authorName: row.authorName, createdAt: row.createdAt, emailed: row.emailed, isNew: row.createdAt > seen && row.authorId !== uid })),
+      items: visible.map(row => ({ id: row._id, title: row.title, body: row.body, audience: row.audience, authorName: row.authorName, createdAt: row.createdAt, emailed: row.emailed, delivery: delivery.get(row._id) || null, isNew: row.createdAt > seen && row.authorId !== uid })),
     }
   },
 })
@@ -84,6 +97,24 @@ export const remove = mutation({
   },
 })
 
+// Send the copies that failed again, for example after the email service is repaired.
+export const retryFailed = mutation({
+  args: { id: v.id('announcements') },
+  handler: async (ctx, { id }) => {
+    const { facilityId } = await requireAdmin(ctx)
+    const row = await ctx.db.get(id)
+    if (!row || row.facilityId !== facilityId) throw new Error('Announcement not found.')
+    const copies = await ctx.db.query('announcementEmails').withIndex('by_announcement', q => q.eq('announcementId', id)).take(MAX_RECIPIENTS)
+    let queued = 0
+    for (const copy of copies) {
+      if (copy.status !== 'failed') continue
+      await ctx.db.patch(copy._id, { status: 'pending', attempts: 0, error: undefined, deliveryToken: undefined, sendingAt: undefined, updatedAt: Date.now() })
+      await ctx.scheduler.runAfter(0, internal.announcements.deliver, { id: copy._id }); queued++
+    }
+    return { queued }
+  },
+})
+
 export const markSeen = mutation({
   args: {},
   handler: async ctx => {
@@ -114,13 +145,13 @@ export const claim = internalMutation({
 })
 
 export const finish = internalMutation({
-  args: { id: v.id('announcementEmails'), deliveryToken: v.string(), ok: v.boolean() },
-  handler: async (ctx, { id, deliveryToken, ok }) => {
+  args: { id: v.id('announcementEmails'), deliveryToken: v.string(), ok: v.boolean(), reason: v.optional(v.string()) },
+  handler: async (ctx, { id, deliveryToken, ok, reason }) => {
     const row = await ctx.db.get(id)
     if (!row || row.status !== 'sending' || row.deliveryToken !== deliveryToken) return
     const retry = !ok && row.attempts < MAX_ATTEMPTS
     await ctx.db.patch(id, { status: ok ? 'sent' : retry ? 'retrying' : 'failed', sentAt: ok ? Date.now() : undefined,
-      error: ok ? undefined : 'The email could not be delivered.', deliveryToken: undefined, sendingAt: undefined, updatedAt: Date.now() })
+      error: ok ? undefined : reason || 'delivery-failed', deliveryToken: undefined, sendingAt: undefined, updatedAt: Date.now() })
     if (retry) await ctx.scheduler.runAfter(row.attempts * 60_000, internal.announcements.deliver, { id })
   },
 })
@@ -130,15 +161,17 @@ export const deliver = internalAction({
   handler: async (ctx, { id }) => {
     const event = await ctx.runMutation(internal.announcements.claim, { id })
     if (!event) return
-    let ok = false
+    let ok = false, reason = 'relay-unreachable'
     try {
       const key = process.env.MITTEN_OWNER_EVENTS_KEY
-      if (key) {
+      if (!key) reason = 'relay-not-configured'
+      else {
         const response = await fetch('https://mitten.care/api/announcement-email', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify(event) })
         ok = response.ok
+        if (!ok) reason = String((await response.json().catch(() => ({})))?.code || `relay-${response.status}`).slice(0, 60)
       }
     } catch { /* Do not log private addresses or relay payloads. */ }
-    await ctx.runMutation(internal.announcements.finish, { id, deliveryToken: event.deliveryToken, ok })
+    await ctx.runMutation(internal.announcements.finish, { id, deliveryToken: event.deliveryToken, ok, reason: ok ? undefined : reason })
   },
 })
 
