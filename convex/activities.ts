@@ -70,7 +70,7 @@ export const add = mutation({
       by: user?.name || cleanText(args.by || 'Educator', 'Author', 160, true), date, occurredAt, createdBy: userId || undefined,
       durationMinutes: args.durationMinutes, mood,
     })
-    if (!facility?.isDemo) await noticeUpdate(ctx, fid, child, args.type, args.title, date)
+    if (!facility?.isDemo) await noticeUpdate(ctx, fid, child, { type: args.type, title: args.title, detail: args.detail, durationMinutes: args.durationMinutes }, date)
     await recordOwnerEvent(ctx, { facilityId: fid, actorId: userId || undefined, type: 'activity_added', summary: `An educator added a ${args.type} update for ${child.name}.` })
     return id
   },

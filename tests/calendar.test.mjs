@@ -132,3 +132,44 @@ test('parents cannot read educator working blocks or make lesson mutations', asy
   await assert.rejects(lessons.updateBlock.handler(ctx, { id: 'x' }), /Directors only/)
   await assert.rejects(lessons.setStatus.handler(ctx, { id: 'x', status: 'done' }), /Staff only/)
 })
+
+const partyBase = { title: 'Christmas party', startDate: '2026-12-23', endDate: '2026-12-23', kind: 'event', description: 'Wear something festive.' }
+const withFamilies = () => {
+  const ctx = context({ rows: {
+    facilities: [{ _id: 'facility-a', name: 'Synthetic daycare', timezone: 'America/Vancouver', familyEmailMode: 'on' }],
+    users: [{ _id: 'parent-a', role: 'parent', facilityId: 'facility-a', email: 'a@example.test' }, { _id: 'parent-b', role: 'parent', facilityId: 'facility-a', email: 'b@example.test' }],
+    children: kids,
+  } })
+  ctx.scheduler = { runAfter: async () => {} }
+  return ctx
+}
+test('events can carry times and reminders, and bad ones are refused with a clear reason', async () => {
+  const ctx = withFamilies()
+  const id = await calendar.save.handler(ctx, { ...partyBase, startTime: '10:00', endTime: '11:30', remindDaysBefore: [1, 7, 7] })
+  const saved = ctx.tables.calendarEvents.find(e => e._id === id)
+  assert.equal(saved.startTime, '10:00'); assert.equal(saved.endTime, '11:30'); assert.deepEqual(saved.remindDaysBefore, [7, 1])
+  const listed = await calendar.list.handler(ctx, {})
+  assert.equal(listed[0].startTime, '10:00'); assert.deepEqual(listed[0].remindDaysBefore, [7, 1])
+  await assert.rejects(calendar.save.handler(ctx, { ...partyBase, startTime: '25:00' }), /valid start and end times/)
+  await assert.rejects(calendar.save.handler(ctx, { ...partyBase, endTime: '11:00' }), /start time before the end time/)
+  await assert.rejects(calendar.save.handler(ctx, { ...partyBase, startTime: '11:00', endTime: '10:00' }), /end time must be after/)
+  await assert.rejects(calendar.save.handler(ctx, { ...partyBase, remindDaysBefore: [60] }), /reminder days/)
+})
+
+test('the director can edit an event she added, and families are told only when she chooses to', async () => {
+  const ctx = withFamilies()
+  const id = await calendar.save.handler(ctx, { ...partyBase, notify: false })
+  assert.equal((ctx.tables.familyNotices || []).length, 0)
+  await calendar.save.handler(ctx, { id, ...partyBase, title: 'Christmas party (moved)', startDate: '2026-12-22', endDate: '2026-12-22', room: 'Cubs', notify: true })
+  assert.equal(ctx.tables.calendarEvents.find(e => e._id === id).title, 'Christmas party (moved)')
+  const notices = ctx.tables.familyNotices || []
+  assert.deepEqual(notices.map(n => n.userId), ['parent-a'], 'only the Cubs family is told')
+  assert.equal(notices[0].title, 'Updated event: Christmas party (moved)')
+})
+
+test('a new event notifies every family when it is for all rooms', async () => {
+  const ctx = withFamilies()
+  await calendar.save.handler(ctx, { ...partyBase, notify: true })
+  assert.deepEqual((ctx.tables.familyNotices || []).map(n => n.userId).sort(), ['parent-a', 'parent-b'])
+  assert.equal(ctx.tables.noticeEmails.length, 2)
+})

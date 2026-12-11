@@ -98,10 +98,14 @@ export async function noticePhoto(ctx: any, facilityId: any, photo: { audience: 
   }
 }
 
-export async function noticeUpdate(ctx: any, facilityId: any, child: any, type: string, title: string, today: string) {
+export async function noticeUpdate(ctx: any, facilityId: any, child: any, update: { type: string, title: string, detail?: string, durationMinutes?: number }, today: string) {
   const { users } = await guardiansOf(ctx, facilityId, { childIds: [child._id] })
-  const label = type === 'nap' ? 'nap' : type === 'meal' ? 'meal' : type === 'diaper' ? 'diaper' : type === 'learning' ? 'learning moment' : type === 'activity' ? 'activity' : 'note'
-  await notifyFamilies(ctx, { facilityId, userIds: users.map((u: any) => u._id), kind: 'update', title: `${child.first || child.name}’s day`, body: `New ${label}: ${title}`.slice(0, 200), view: 'home', childId: child._id, refKey: `update:${child._id}:${today}`, merge: true })
+  const name = child.first || child.name
+  const mins = update.durationMinutes
+  const body = update.type === 'nap' ? (mins ? `${name} napped for ${mins >= 60 ? `${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}` : `${mins} min`}.` : `A nap was logged for ${name}.`)
+    : update.type === 'meal' ? `Meal logged: ${update.title}`.replace(/ · .*$/, '')
+    : (update.detail || update.title).slice(0, 120)
+  await notifyFamilies(ctx, { facilityId, userIds: users.map((u: any) => u._id), kind: 'update', title: `${name}’s day`, body: body.slice(0, 200), view: 'home', childId: child._id, refKey: `update:${child._id}:${today}`, merge: true })
 }
 
 const MONTH = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })

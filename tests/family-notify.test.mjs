@@ -84,8 +84,9 @@ test('photos and daily updates merge into one notice per day and never email on 
   assert.equal(table(c, 'familyNotices').some(n => n.userId === 'pb'), false, 'other family does not see a one-family photo')
   await notify.noticePhoto(c, 'f', { audience: 'all', room: 'Sprouts' }, '2026-12-11')
   assert.deepEqual(table(c, 'familyNotices').map(n => n.userId).sort(), ['pa', 'pb'])  // room photo reaches both Sprouts families, not Buds
-  await notify.noticeUpdate(c, 'f', c.rows.get('a'), 'nap', 'Afternoon nap', '2026-12-11')
+  await notify.noticeUpdate(c, 'f', c.rows.get('a'), { type: 'nap', title: 'Rest · Ava', durationMinutes: 80 }, '2026-12-11')
   assert.equal(table(c, 'noticeEmails').length, 0)
+  assert.equal(table(c, 'familyNotices').find(n => n.userId === 'pa' && n.kind === 'update').body, 'Ava napped for 1 h 20 min.')
 })
 
 test('calendar notices reach the right rooms and read clearly', async () => {

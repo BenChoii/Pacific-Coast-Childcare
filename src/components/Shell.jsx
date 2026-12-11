@@ -221,7 +221,7 @@ function NotificationsBell() {
       {open && (
         <motion.div
           initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}
-          className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl border border-line bg-white shadow-playful"
+          className="fixed inset-x-3 top-[4.5rem] z-50 overflow-hidden rounded-3xl border border-line bg-white shadow-playful sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80"
         >
           <div className="flex items-center justify-between border-b border-line px-4 py-3"><span className="text-sm font-extrabold text-slate-700">Notifications</span>{role === 'parent' && feed?.unread > 0 && <button className="text-xs font-bold text-brand-700" onClick={() => markRead({})}>Mark all read</button>}</div>
           {items.length === 0 ? (

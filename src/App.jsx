@@ -186,7 +186,7 @@ export default function App() {
       { id: 'inquiries', label: 'Inquiries', icon: Inbox, render: Crm },
       { id: 'photos', label: 'Photos', icon: Image, render: PostPhotos },
       { id: 'messages', label: 'Messages', icon: MessageCircle, render: Messages, badge: unread || null, dock:true },
-      { id: 'calendar', label: 'Calendar & closures', icon: CalendarDays, render: DirectorCalendar },
+      { id: 'calendar', label: 'Calendar', icon: CalendarDays, render: DirectorCalendar },
       { id: 'alerts', label: 'Activity & alerts', icon: Inbox, render: OwnerActivity },
       { id: 'curriculum', label: 'Curriculum', icon: GraduationCap, render: DirectorCurriculum },
       { id: 'milestones', label: 'Milestones', icon: Sparkles, render: MilestoneTracker },
