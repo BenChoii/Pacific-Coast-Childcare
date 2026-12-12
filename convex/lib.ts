@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import type {Doc,Id,TableNames} from './_generated/dataModel'
 
@@ -41,18 +42,18 @@ export async function resolveFacilityId(ctx: any):Promise<Id<'facilities'>|null>
 // sessions. Suspending a member immediately removes their data access.
 export async function requireFacility(ctx: any):Promise<{userId:Id<'users'>,user:Doc<'users'>,facilityId:Id<'facilities'>,facility:Doc<'facilities'>}> {
   const uid = await getAuthUserId(ctx)
-  if (!uid) throw new Error('Not authenticated')
+  if (!uid) throw new ConvexError('Not authenticated')
   const user = await ctx.db.get(uid)
-  if (user?.accessStatus === 'suspended') throw new Error('Your daycare access has ended. Contact the owner.')
-  if (!user?.facilityId) throw new Error('You are not part of a facility yet.')
+  if (user?.accessStatus === 'suspended') throw new ConvexError('Your daycare access has ended. Contact the owner.')
+  if (!user?.facilityId) throw new ConvexError('You are not part of a facility yet.')
   const facility = await ctx.db.get(user.facilityId)
-  if (!facility) throw new Error('Facility not found.')
+  if (!facility) throw new ConvexError('Facility not found.')
   return { userId: uid, user, facilityId: user.facilityId, facility }
 }
 
 export async function requireAdmin(ctx: any) {
   const membership = await requireFacility(ctx)
-  if (membership.user.role !== 'admin') throw new Error('Only the owner/director can do this.')
+  if (membership.user.role !== 'admin') throw new ConvexError('Only the owner/director can do this.')
   return membership
 }
 
@@ -62,17 +63,17 @@ export async function requireStaff(ctx: any) {
   if (!uid) {
     const facilityId = await getDemoFacilityId(ctx)
     const facility = facilityId ? await ctx.db.get(facilityId) : null
-    if (!facilityId || !facility?.isDemo) throw new Error('Not authenticated')
+    if (!facilityId || !facility?.isDemo) throw new ConvexError('Not authenticated')
     return { userId: null, user: null, facilityId, facility }
   }
   const membership = await requireFacility(ctx)
-  if (!['admin', 'staff'].includes(membership.user.role || '')) throw new Error('Educator or director access required.')
+  if (!['admin', 'staff'].includes(membership.user.role || '')) throw new ConvexError('Educator or director access required.')
   return membership
 }
 
 export async function requireRecord<T extends TableNames>(ctx: any, id: Id<T>, facilityId: Id<'facilities'>):Promise<Doc<T>> {
   const record = await ctx.db.get(id)
-  if (!record || record.facilityId !== facilityId) throw new Error('Not found')
+  if (!record || record.facilityId !== facilityId) throw new ConvexError('Not found')
   return record as Doc<T>
 }
 

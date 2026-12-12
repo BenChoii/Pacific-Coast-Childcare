@@ -1,5 +1,5 @@
 import { query, mutation } from './_generated/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { recordOwnerEvent } from './notifications'
 import { noticePhoto } from './familyNoticeCore'
@@ -23,10 +23,10 @@ export const list = query({
     if (date) checkedDate(date, facility)
     const kids = visibleChildren(await facilityChildren(ctx, fid), me, uid)
     if (childId && !kids.some(k => k._id === childId)) return []
-    if (individualOnly && !childId) throw new Error('Choose a child for individually attributed photo memories.')
+    if (individualOnly && !childId) throw new ConvexError('Choose a child for individually attributed photo memories.')
     let source = ctx.db.query('photos').withIndex('by_facility', q => q.eq('facilityId', fid))
     if (individualOnly) source=source.filter(q=>q.eq(q.field('childId'),childId))
-    if (before !== undefined && !Number.isFinite(before)) throw new Error('Invalid page cursor.')
+    if (before !== undefined && !Number.isFinite(before)) throw new ConvexError('Invalid page cursor.')
     if (childId || me?.role === 'parent') {
       const selected = childId ? kids.filter(k => k._id === childId) : kids
       if (!selected.length) return []
@@ -36,10 +36,12 @@ export const list = query({
         q.and(q.neq(q.field('audience'), 'family'), q.or(...['', 'All rooms', ...rooms].map(room => q.eq(q.field('room'), room))))
       ))
     }
-    if (date) { const {start,end}=dateWindow(date,facility); source=source.filter(q=>q.and(q.gte(q.field('_creationTime'),start),q.lt(q.field('_creationTime'),end))) }
+    if (date) { const {start,end}=dateWindow(date,facility); source=source.filter(q=>q.and(q.gte(q.field('_creationTime'),start),q.lt(q.field('_creationTime'),end),q.or(q.eq(q.field('createdAt'),undefined),q.and(q.gte(q.field('createdAt'),start),q.lt(q.field('createdAt'),end))))) }
     if (before !== undefined) source = source.filter(q => q.lt(q.field('_creationTime'), before))
-    const rows = await source.order('desc').take(2000)
-    const visible = rows.filter(p => sharedWith(p, kids, me?.role === 'parent', childId) && (!date || localDate(p.createdAt || p._creationTime, facility) === date)).slice(0, boundedLimit(limit))
+    // The filters above already match the visibility and date rules, so read only one page.
+    // The checks below stay as a second guard on who can see a photo.
+    const rows = await source.order('desc').take(boundedLimit(limit))
+    const visible = rows.filter(p => sharedWith(p, kids, me?.role === 'parent', childId) && (!date || localDate(p.createdAt || p._creationTime, facility) === date))
     const result = []
     for (const p of visible) {
       const { _id, facilityId, order, imageId, createdBy, ...rest } = p
@@ -56,17 +58,17 @@ export const add = mutation({
   handler: async (ctx, args) => {
     const { facilityId: fid, userId, facility } = await requireStaff(ctx)
     const audience = args.audience || 'all'
-    if (!['all', 'family'].includes(audience)) throw new Error('Invalid audience.')
+    if (!['all', 'family'].includes(audience)) throw new ConvexError('Invalid audience.')
     const child = args.childId ? await requireRecord(ctx, args.childId, fid) : null
-    if (child?.archivedAt) throw new Error('Child has been released.')
-    if (audience === 'family' && !child) throw new Error('Choose the child whose family should receive this photo.')
+    if (child?.archivedAt) throw new ConvexError('Child has been released.')
+    if (audience === 'family' && !child) throw new ConvexError('Choose the child whose family should receive this photo.')
     const room = child?.room || cleanText(args.room, 'Room', 100, true)
     if (audience === 'all') {
       const kids = await facilityChildren(ctx, fid)
-      if (!facility?.isDemo && (room === 'Unassigned' || room === 'All rooms' || !kids.some(k => !k.archivedAt && k.room === room))) throw new Error('Choose an active classroom before sharing a class photo.')
+      if (!facility?.isDemo && (room === 'Unassigned' || room === 'All rooms' || !kids.some(k => !k.archivedAt && k.room === room))) throw new ConvexError('Choose an active classroom before sharing a class photo.')
     }
     if (args.imageId) await assertOwnedUpload(ctx, args.imageId, fid, userId, ['photo'])
-    else if (!facility?.isDemo) throw new Error('Upload a photo before sharing it.')
+    else if (!facility?.isDemo) throw new ConvexError('Upload a photo before sharing it.')
     const top = await ctx.db.query('photos').withIndex('by_facility', q => q.eq('facilityId', fid)).order('desc').first()
     const createdAt = Date.now()
     const id = await ctx.db.insert('photos', { facilityId: fid, emoji: cleanText(args.emoji || '📸', 'Emoji', 20), caption: cleanText(args.caption, 'Caption', 5000), room, gradient: cleanText(args.gradient || 'from-brand-400 to-grape-500', 'Gradient', 160), imageId: args.imageId,
@@ -80,12 +82,12 @@ export const like = mutation({
   args: { id: v.id('photos') },
   handler: async (ctx, { id }) => {
     const fid = await resolveFacilityId(ctx)
-    if (!fid) throw new Error('Daycare access required.')
+    if (!fid) throw new ConvexError('Daycare access required.')
     const photo = await requireRecord(ctx, id, fid)
     const uid = await getAuthUserId(ctx), user = uid ? await ctx.db.get(uid) : null
     if (!uid) { await requireStaff(ctx); await ctx.db.patch(id, { likes: Math.max(0, photo.likes + (photo.liked ? -1 : 1)), liked: !photo.liked }); return { liked: !photo.liked } }
     const kids = visibleChildren(await facilityChildren(ctx, fid), user, uid)
-    if (!sharedWith(photo, kids, user?.role === 'parent')) throw new Error(photo.audience === 'family' ? 'Not your family photo.' : 'Photo is not shared with your class.')
+    if (!sharedWith(photo, kids, user?.role === 'parent')) throw new ConvexError(photo.audience === 'family' ? 'Not your family photo.' : 'Photo is not shared with your class.')
     const existing = await ctx.db.query('photoReactions').withIndex('by_photo_user', q => q.eq('photoId', id).eq('userId', uid)).first()
     if (existing) await ctx.db.delete(existing._id)
     else await ctx.db.insert('photoReactions', { facilityId: fid, photoId: id, userId: uid, createdAt: Date.now() })

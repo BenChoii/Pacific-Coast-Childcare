@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useRef, useState } from 'react'
 import { Camera, Loader2 } from 'lucide-react'
 
@@ -11,7 +12,7 @@ export default function AvatarUpload({ src, fallback, gradient = 'from-brand-400
     const f = e.target.files?.[0]
     if (!f) return
     setBusy(true);setError('')
-    try { await onUpload(f) } catch(error){setError(error.message||'Photo could not be saved. Please retry.')} finally { setBusy(false); if (ref.current) ref.current.value = '' }
+    try { await onUpload(f) } catch(error){setError(errorText(error,'Photo could not be saved. Please retry.'))} finally { setBusy(false); if (ref.current) ref.current.value = '' }
   }
   return (
     <span className="inline-flex max-w-full flex-col items-start gap-2"><button

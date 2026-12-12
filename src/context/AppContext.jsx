@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useAction, useConvexAuth } from 'convex/react'
 import { useAuthActions } from '@convex-dev/auth/react'
@@ -23,9 +24,13 @@ export function AppProvider({ children }) {
   const [demoRole, setDemoRole] = useState(null) // set when exploring without an account
   // Only this explicit, known email-link intent changes a cold launch. Normal
   // app launches still start on the dashboard; warm resumes keep current work.
-  const launchViewRef = useRef({ calendar: 'calendar', messages: 'messages' }[new URLSearchParams(window.location.search).get('open')] || 'home')
+  // Email buttons link to ?open=<page>. Unknown pages fall back to the first tab.
+  const launchParam = useRef(new URLSearchParams(window.location.search).get('open') || '').current
+  const launchViewRef = useRef(launchParam === 'announcements' ? 'messages' : ['attendance', 'billing', 'calendar', 'incidents', 'invoices', 'messages', 'photos', 'timeline'].includes(launchParam) ? launchParam : 'home')
   const launchViewHandledRef = useRef(false)
   const [view, setView] = useState(() => launchViewRef.current)
+  const [messagesTab, setMessagesTab] = useState(launchParam === 'announcements' ? 'announcements' : 'messages')
+  const openAnnouncements = useCallback(() => { setMessagesTab('announcements'); setView('messages') }, [])
   // Lets other screens open Account on a specific tab (e.g. Families → Add child).
   const [accountTab, setAccountTab] = useState(null)
   const openAccount = useCallback((tab) => { setAccountTab(tab); setView('account') }, [])
@@ -247,7 +252,7 @@ export function AppProvider({ children }) {
         }
         params.delete('stripe');params.delete('billing');params.delete('session_id');params.delete('inv')
         window.history.replaceState(null,'','/app'+(params.toString()?'?'+params.toString():''))
-      } catch (error) { setPaymentReturnError(error?.message || 'Could not confirm. Retry or contact the daycare before making another payment.') }
+      } catch (error) { setPaymentReturnError(errorText(error, 'Could not confirm. Retry or contact the daycare before making another payment.')) }
     })()
   }, [authResolving,isAuthenticated,viewer?.hasFacility,viewer?.id,paymentRetry])
 
@@ -273,7 +278,7 @@ export function AppProvider({ children }) {
     operation.then(()=>{
       try {sessionStorage.removeItem(token?'cubby_pending_join':'cubby_pending_facility');if(!token)sessionStorage.removeItem('cubby_pending_facility_email')} catch {}
       entryRef.current={kind:'normal'};setView('home');window.history.replaceState(null,'','/app')
-    }).catch(error=>setMembershipError(error?.message || 'Setup could not finish. Your details are saved. Retry or ask the daycare for help.'))
+    }).catch(error=>setMembershipError(errorText(error, 'Setup could not finish. Your details are saved. Retry or ask the daycare for help.')))
       .finally(()=>setJoiningFacility(false))
   },[isAuthenticated,viewer?.id,viewer?.hasFacility,viewer?.accessStatus,viewer?.role,membershipRetry])
 
@@ -406,6 +411,7 @@ export function AppProvider({ children }) {
     addActivity,
     conversations,
     announcements: announcementsQ ?? null,
+    messagesTab, setMessagesTab, openAnnouncements,
     sendMessage,
     markConversationRead,
     invoices,

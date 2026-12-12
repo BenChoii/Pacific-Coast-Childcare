@@ -7,16 +7,16 @@ import { fileURLToPath } from 'node:url'
 // Actual Photos component with isolated hook/query/media adapters. These test
 // state/error/resource behavior; browser focus/layout remains a separate check.
 const root=fileURLToPath(new URL('../',import.meta.url))
-const icons=['Heart','Download','Camera','Users','Baby','Loader2','X','ImagePlus','RefreshCw','Expand']
+const icons=['Heart','Download','Camera','Users','Baby','Loader2','X','ImagePlus','RefreshCw','Expand','Trash2']
 const output=await build({entryPoints:[root+'src/views/Photos.jsx'],bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',logLevel:'silent',plugins:[{name:'photo-hooks',setup(b){
  b.onResolve({filter:/^react$|^react\/jsx-runtime$|^convex\/react$|^framer-motion$|^lucide-react$|\/convex\/_generated\/api$|\/context\/AppContext\.jsx$|\/lib\/useProtectedMedia\.js$|\/components\/ui\.jsx$/},a=>({path:a.path,namespace:'hooks'}))
  b.onLoad({filter:/.*/,namespace:'hooks'},({path})=>({contents:
  path==='react'?`const slot=init=>{const h=globalThis.__photoHooks,i=h.cursor++;if(!(i in h.slots))h.slots[i]=init();return h.slots[i]};export const useState=init=>{const s=slot(()=>({value:typeof init==='function'?init():init}));return[s.value,next=>{const value=typeof next==='function'?next(s.value):next;if(!Object.is(value,s.value)){s.value=value;globalThis.__photoHooks.dirty=true}}]},useRef=value=>slot(()=>({current:value})),useEffect=(fn,deps)=>{const s=slot(()=>({}));if(!s.deps||deps.some((v,i)=>!Object.is(v,s.deps[i])))globalThis.__photoHooks.effects.push(()=>{s.cleanup?.();s.cleanup=fn()});s.deps=deps};`:
  path==='react/jsx-runtime'?'export const jsx=(type,props)=>({type,props}),jsxs=jsx,Fragment="fragment";':
- path==='convex/react'?'export const useQuery=(ref,args)=>{globalThis.__photoHooks.queries.push([ref,args]);return args===\'skip\'?undefined:globalThis.__photoHooks.page};':
+ path==='convex/react'?'export const useMutation=()=>async()=>({ok:true});export const useQuery=(ref,args)=>{globalThis.__photoHooks.queries.push([ref,args]);return args===\'skip\'?undefined:globalThis.__photoHooks.page};':
  path==='framer-motion'?'export const motion=new Proxy({},{get:(_,tag)=>"motion-"+tag});':
  path==='lucide-react'?`export const ${icons.map(n=>`${n}='icon-${n}'`).join(',')};`:
- path.endsWith('/api')?'export const api={photos:{list:"photos.list"}};':
+ path.endsWith('/api')?'export const api={photos:{list:"photos.list",remove:"photos.remove"}};':
  path.includes('AppContext')?'export const useApp=()=>globalThis.__photoHooks.app;':
  path.includes('useProtectedMedia')?'export const useProtectedMedia=rows=>rows.map(row=>({...row,...globalThis.__photoHooks.media[row.id]}));':
  'export const SectionHeader="section-header",Card="card",KnitEmpty="empty";'
@@ -51,10 +51,12 @@ test('Photos preserves a composer draft across query updates and failed save; pr
   await button(f,'Share photo').props.onClick();f.render();assert.match(text(f.h.tree),/could not be shared/)
   assert.equal(find(f,n=>n.type==='textarea').props.value,'Learning with friends');assert.deepEqual(revoked,[])
   choose().props.onChange({target:{files:[{type:'image/png',size:100,name:'second.png'}],value:'second'}});f.render();assert.deepEqual(revoked,['blob:preview-1'])
-  button(f,'Discard draft').props.onClick();f.render();assert.deepEqual(revoked,['blob:preview-1','blob:preview-2'])
+  // A second pick adds to the photos already chosen.
+  assert.equal(nodes(f.h.tree).filter(n=>n.type==='img'&&n.props.alt?.startsWith('Selected')).length,2)
+  button(f,'Discard draft').props.onClick();f.render();assert.deepEqual(revoked,['blob:preview-1','blob:preview-2','blob:preview-3'])
   button(f,'Post photo').props.onClick();f.render();choose().props.onChange({target:{files:[{type:'image/png',size:100}],value:'third'}});f.render()
  }finally{f.cleanup();URL.createObjectURL=create;URL.revokeObjectURL=revoke}
- assert.deepEqual(revoked,['blob:preview-1','blob:preview-2','blob:preview-3'])
+ assert.deepEqual(revoked,['blob:preview-1','blob:preview-2','blob:preview-3','blob:preview-4'])
 })
 test('Photos distinguishes pending media from failed media and exposes an actual retry action',()=>{
  const f=fixture({canPost:false});f.h.page=undefined;f.render()

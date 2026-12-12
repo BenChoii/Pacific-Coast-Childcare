@@ -79,7 +79,7 @@ export async function notifyFamilies(ctx: any, input: NoticeInput) {
 // ── Triggers used by the other modules ──────────────────────────────────────
 
 export async function noticeAnnouncement(ctx: any, facilityId: any, userIds: any[], title: string, body: string) {
-  return notifyFamilies(ctx, { facilityId, userIds, kind: 'announcement', title: `Announcement: ${title}`, body: body.slice(0, 200), view: 'messages' })
+  return notifyFamilies(ctx, { facilityId, userIds, kind: 'announcement', title: `Announcement: ${title}`, body: body.slice(0, 200), view: 'announcements' })
 }
 
 export async function noticeMessage(ctx: any, facilityId: any, parentUserId: any, conversationId: any, senderName: string, text: string) {
@@ -108,6 +108,17 @@ export async function noticeUpdate(ctx: any, facilityId: any, child: any, update
   await notifyFamilies(ctx, { facilityId, userIds: users.map((u: any) => u._id), kind: 'update', title: `${name}’s day`, body: body.slice(0, 200), view: 'home', childId: child._id, refKey: `update:${child._id}:${today}`, merge: true })
 }
 
+// A deleted daily log must not linger in the family's notification bell.
+export async function retractUpdate(ctx: any, facilityId: any, child: any, date: string) {
+  const { users } = await guardiansOf(ctx, facilityId, { childIds: [child._id] })
+  for (const user of users) {
+    const notice = await ctx.db.query('familyNotices').withIndex('by_ref', (q: any) => q.eq('userId', user._id).eq('refKey', `update:${child._id}:${date}`)).first()
+    if (!notice) continue
+    if (notice.count <= 1) await ctx.db.delete(notice._id)
+    else await ctx.db.patch(notice._id, { count: notice.count - 1, body: `${child.first || child.name}’s daily log was corrected.` })
+  }
+}
+
 const MONTH = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
 const clock = (value?: string) => { if (!value) return ''; const [h, m] = value.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'a.m.' : 'p.m.'}` }
 export function eventWhen(event: any) {
@@ -122,6 +133,16 @@ export async function noticeCalendar(ctx: any, facilityId: any, event: any, head
   await notifyFamilies(ctx, { facilityId, userIds: users.map((u: any) => u._id), kind, title: headline, body: eventWhen(event), view: 'calendar', refKey,
     email: { subject: `${headline}${facility?.name ? ` · ${facility.name}` : ''}`, heading: headline,
       lines: [eventWhen(event), closure ? 'The daycare is closed on this day.' : '', event.room ? `For: ${event.room}` : '', event.description || ''].filter(Boolean), ctaLabel: 'See the calendar' } })
+}
+
+// A withdrawn invoice must not stay in the bell telling the family to open it.
+export async function retractInvoice(ctx: any, facilityId: any, childId: any, title: string) {
+  const { users } = await guardiansOf(ctx, facilityId, { childIds: [childId] })
+  for (const user of users) {
+    const notices = await ctx.db.query('familyNotices').withIndex('by_user', (q: any) => q.eq('userId', user._id)).order('desc').take(100)
+    const match = notices.find((n: any) => n.kind === 'invoice' && n.title === `New invoice: ${title}`)
+    if (match) await ctx.db.delete(match._id)
+  }
 }
 
 export async function noticeInvoice(ctx: any, facilityId: any, childId: any, title: string) {

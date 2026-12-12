@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useMutation, useQuery } from 'convex/react'
 import {
@@ -45,10 +45,12 @@ export default function Shell({ nav, children }) {
       <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col border-r border-line bg-gradient-to-b from-white to-tint p-5 lg:flex">
         <div className="pb-5"><BrandLockup variant="nav" /></div>
         <nav className="-mx-1 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1 pb-3">
-          {nav.map((item) => {
+          {nav.map((item, index) => {
             const active = item.id === view
-            return (
-              <button key={item.id} onClick={() => setView(item.id)} className={`nav-item shrink-0 ${active ? 'nav-item-active' : ''}`}>
+            const heading = item.group && item.group !== nav[index - 1]?.group
+            return (<Fragment key={item.id}>
+              {heading && <p className="px-3 pt-3 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{item.group}</p>}
+              <button onClick={() => setView(item.id)} className={`nav-item shrink-0 ${active ? 'nav-item-active' : ''}`}>
                 <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${active ? 'bg-gradient-to-br ' + meta.gradient + ' text-white shadow-md' : 'bg-slate-100 text-slate-500'}`}>
                   <item.icon size={18} strokeWidth={2.4} />
                 </span>
@@ -57,7 +59,7 @@ export default function Shell({ nav, children }) {
                   <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-coral-500 px-1.5 text-[11px] font-extrabold text-white">{item.badge}</span>
                 ) : null}
               </button>
-            )
+            </Fragment>)
           })}
         </nav>
         <div className="pt-3">
@@ -177,7 +179,7 @@ const NOTICE_ICON = { announcement: [Megaphone, 'bg-brand-50 text-brand-600'], m
 const ago = (at) => { const m = Math.max(0, Math.round((Date.now() - at) / 60000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) }
 
 function NotificationsBell() {
-  const { role, setView, conversations, invoices, milestones, childrenList, photos, isAuthenticated } = useApp()
+  const { role, setView, openAnnouncements, setMessagesTab, conversations, invoices, milestones, childrenList, photos, isAuthenticated } = useApp()
   const feed = useQuery(api.familyNotify.list, role === 'parent' && isAuthenticated ? {} : 'skip')
   const markRead = useMutation(api.familyNotify.markRead)
   const [open, setOpen] = useState(false)
@@ -189,7 +191,7 @@ function NotificationsBell() {
     // Families get a real feed: announcements, messages, photos, calendar changes and reminders.
     ;(role === 'parent' ? feed?.items || [] : []).forEach((n) => {
       const [Icon, tone] = NOTICE_ICON[n.kind] || NOTICE_ICON.announcement
-      out.push({ key: 'n' + n.id, icon: Icon, tone, title: n.title, sub: `${n.body}${n.count > 1 ? ` · ${n.count} new` : ''} · ${ago(n.updatedAt)}`, unread: n.unread, noticeId: n.id, go: () => setView(n.view) })
+      out.push({ key: 'n' + n.id, icon: Icon, tone, title: n.title, sub: `${n.body}${n.count > 1 ? ` · ${n.count} new` : ''} · ${ago(n.updatedAt)}`, unread: n.unread, noticeId: n.id, go: () => { if (n.kind === 'announcement') return openAnnouncements(); if (n.kind === 'message') setMessagesTab('messages'); setView(n.view) } })
     })
     if (role !== 'parent') conversations.filter((c) => c.unread > 0).forEach((c) =>
       out.push({ key: 'm' + c.id, icon: MessageCircle, tone: 'bg-brand-50 text-brand-600', title: `${c.name}`, sub: c.messages[c.messages.length - 1]?.text || 'New message', count: c.unread, go: () => setView('messages'), fresh: true }))

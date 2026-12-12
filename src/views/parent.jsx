@@ -90,6 +90,8 @@ export function ParentBilling() {
   const createCheckout = useAction(api.payments.createCheckoutSession)
   const [paying, setPaying] = useState(null)
   const due = invoices.filter((i) => i.status === 'due')
+  const pdfInvoices = useQuery(api.invoiceFiles.list, {})
+  const unpaidPdf = (pdfInvoices || []).some((i) => i.status === 'unpaid')
   const history = invoices.filter((i) => i.status === 'paid')
 
   const handlePay = async (inv) => {
@@ -190,19 +192,19 @@ export function ParentBilling() {
         </Card>
       ))}
 
-      {due.length === 0 && (
+      {due.length === 0 && pdfInvoices !== undefined && !unpaidPdf && (
         <Card className="flex items-center gap-4 bg-mint-400/10">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-mint-400/20 text-mint-500"><CheckCircle2 /></span>
           <div>
-            <div className="font-extrabold text-slate-800">No payable invoices currently recorded</div>
-            <div className="text-sm font-semibold text-slate-400">Your daycare confirms any transfers awaiting receipt. Review the recorded history below.</div>
+            <div className="font-extrabold text-slate-800">You’re all paid up</div>
+            <div className="text-sm font-semibold text-slate-400">Nothing is waiting to be paid right now.</div>
           </div>
         </Card>
       )}
 
       <div>
         <SectionHeader title="Payment history" />
-        <Card className="p-0">
+        {history.length === 0 ? <p className="text-sm text-slate-500">No payments recorded here yet.</p> : <Card className="p-0">
           {history.map((inv, i) => (
             <div key={inv.id} className={`flex items-center gap-4 p-4 ${i !== history.length - 1 ? 'border-b border-slate-100' : ''}`}>
               <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-mint-400/15 text-mint-500"><CheckCircle2 size={20} /></span>
@@ -214,7 +216,7 @@ export function ParentBilling() {
               <button onClick={() => openInvoicePrint(inv, facility)} className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"><Download size={18} /></button>
             </div>
           ))}
-        </Card>
+        </Card>}
       </div>
     </div>
   )

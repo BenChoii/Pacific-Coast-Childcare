@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
@@ -15,7 +16,7 @@ export default function FamilyPlanEmailStatus({ planId }) {
   const retryFailed = async () => {
     setBusy(true); setError('')
     try { await retry({ planId }) }
-    catch (e) { setError(e.message || 'Could not retry delivery. Please try again.') }
+    catch (e) { setError(errorText(e, 'Could not retry delivery. Please try again.')) }
     finally { setBusy(false) }
   }
   return <div className="mt-3 text-sm text-slate-600">

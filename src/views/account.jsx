@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useQuery, useMutation } from 'convex/react'
@@ -145,7 +146,7 @@ function ListingPanel() {
       setSaved(true)
       pushToast(form.status === 'unconfirmed' ? 'Saved — your listing is hidden' : `Live on the ${areaName} board ✨`, { emoji: '📍', tone: 'mint' })
     } catch (e) {
-      pushToast(e?.message || 'Could not save', { emoji: '⚠️', tone: 'coral' })
+      pushToast(errorText(e, 'Could not save'), { emoji: '⚠️', tone: 'coral' })
     } finally { setBusy(false) }
   }
 

@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useState } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
@@ -79,7 +80,7 @@ export function MilestoneTracker() {
       setLabel(''); setNote(''); pages.reset()
       setJustSaved(Date.now())
       setTimeout(() => setJustSaved(0), 2200)
-    } catch(err) {setError(err.message || 'The milestone could not be saved. Your draft is still here.')} finally { setBusy(false) }
+    } catch(err) {setError(errorText(err, 'The milestone could not be saved. Your draft is still here.'))} finally { setBusy(false) }
   }
 
   const childMilestones = child ? (live ? pages.records : milestones).filter((m) => m.childId === child.id) : []
@@ -171,7 +172,7 @@ export function MilestoneTracker() {
                     {m.note && <p className="text-sm font-semibold text-slate-500">{m.note}</p>}
                     <p className="text-xs font-bold text-slate-400">{m.domain} · {m.date} · {m.by}</p>
                   </div>
-                  <button aria-label={`Remove ${m.label}`} disabled={busy} onClick={async()=>{if(!window.confirm(`Remove the milestone “${m.label}”?`)) return;setBusy(true);setError('');try{await removeMilestone(m.id);pages.reset();pushToast('Milestone removed',{emoji:'📝'})}catch(err){setError(err.message || 'Could not remove the milestone.')}finally{setBusy(false)}}} className="rounded-xl p-2 text-slate-300 hover:bg-coral-50 hover:text-coral-500"><Trash2 size={15} /></button>
+                  <button aria-label={`Remove ${m.label}`} disabled={busy} onClick={async()=>{if(!window.confirm(`Remove the milestone “${m.label}”?`)) return;setBusy(true);setError('');try{await removeMilestone(m.id);pages.reset();pushToast('Milestone removed',{emoji:'📝'})}catch(err){setError(errorText(err, 'Could not remove the milestone.'))}finally{setBusy(false)}}} className="rounded-xl p-2 text-slate-300 hover:bg-coral-50 hover:text-coral-500"><Trash2 size={15} /></button>
                 </div>
               )
             })}

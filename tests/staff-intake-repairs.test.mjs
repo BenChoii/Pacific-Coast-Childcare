@@ -11,7 +11,7 @@ async function load(file){
   react:`export const useState=x=>globalThis.__MITTEN_UI_TEST__.state(x),useRef=x=>globalThis.__MITTEN_UI_TEST__.ref(x),useEffect=()=>{};`,
   motion:`export const motion=new Proxy({},{get:(_,key)=>key}),AnimatePresence='fragment';`,
   convex:`export const useMutation=name=>args=>globalThis.__MITTEN_UI_TEST__.mutate(name,args);`,
-  api:`export const api={roster:{setChildStatus:'setChildStatus'},children:{updateProfile:'updateProfile'},educators:{ensureSelf:'ensureSelf'}};`,
+  api:`export const api={roster:{setChildStatus:'setChildStatus'},children:{updateProfile:'updateProfile'},educators:{ensureSelf:'ensureSelf'},activities:{remove:'removeActivity'}};`,
   schedule:`export default 'class-schedule-panel';`,
   announcements:`export const AnnouncementBanner='announcement-banner';`,
   app:`export const useApp=()=>globalThis.__MITTEN_UI_TEST__.app;`,

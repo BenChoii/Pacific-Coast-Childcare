@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useState } from 'react'
 import { useQuery, useAction } from 'convex/react'
 import { api } from '../../convex/_generated/api'
@@ -79,7 +80,7 @@ export default function EmployeeOnboarding({ token }) {
         setDocs((d) => d.map((x) => x === placeholder ? { name: file.name, kind: 'document', storageId } : x))
       } catch (error) {
         setDocs((d) => d.filter((x) => x !== placeholder))
-        setErr(error.message || 'A file failed to upload. Please try again.')
+        setErr(errorText(error, 'A file failed to upload. Please try again.'))
       }
     }
   }
@@ -106,7 +107,7 @@ export default function EmployeeOnboarding({ token }) {
       })
       setDone(true)
     } catch (e2) {
-      setErr(e2.message || 'Something went wrong submitting your info.')
+      setErr(errorText(e2, 'Something went wrong submitting your info.'))
     } finally {
       setBusy(false)
     }

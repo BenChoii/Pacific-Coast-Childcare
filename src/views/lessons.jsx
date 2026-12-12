@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
@@ -89,7 +90,7 @@ export function EducatorLessons() {
   const { plan: lessonPlan, blocks: lessonBlocks, datedRoster: roster, resources, setLessonStatus, toggleLessonChild } = selection
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
-  const act = async action => { if (busy) return; setBusy(true); setError(''); try { const id=await action(); if (typeof id==='string') setOpenId(id) } catch(err) {setError(err.message || 'The lesson update could not be saved. Please retry.')} finally {setBusy(false)} }
+  const act = async action => { if (busy) return; setBusy(true); setError(''); try { const id=await action(); if (typeof id==='string') setOpenId(id) } catch(err) {setError(errorText(err, 'The lesson update could not be saved. Please retry.'))} finally {setBusy(false)} }
   const [tab, setTab] = useState('plan')
   const day = dayForDate(selection.date)
   const setDay = next => selection.setDate(moveDate(selection.startDate,DAYS.indexOf(next)))
@@ -272,7 +273,7 @@ function Builder({ plan, blocks, selection, setTheme, addBlock, updateBlock, del
 
   const dayBlocks = blocks.filter((b) => b.day === day).sort((a, b) => a.order - b.order)
 
-  const saveTheme = async () => { if(busy) return; setBusy(true); setError(''); try { await setTheme({theme,week,...themeTarget}); setEditingTheme(false); pushToast('Dated classroom theme saved', {emoji:'🎓',tone:'mint'}) } catch(err) {setError(err.message || 'Could not save theme. Your draft is still here.')} finally {setBusy(false)} }
+  const saveTheme = async () => { if(busy) return; setBusy(true); setError(''); try { await setTheme({theme,week,...themeTarget}); setEditingTheme(false); pushToast('Dated classroom theme saved', {emoji:'🎓',tone:'mint'}) } catch(err) {setError(errorText(err, 'Could not save theme. Your draft is still here.'))} finally {setBusy(false)} }
   const startAdd = () => setForm({time:'',title:'',detail:'',program:'Routine',materials:'',objectives:'',date:selection.date,room:selection.room,planId:plan?.id})
   const startEdit = (b) => setForm({ id: b.id, date:b.date || selection.date, room:b.room, time: b.time, title: b.title, detail: b.detail, program: b.program, materials: b.materials.join(', '), objectives: b.objectives.join(', ') })
   const submitForm = async () => {
@@ -288,7 +289,7 @@ function Builder({ plan, blocks, selection, setTheme, addBlock, updateBlock, del
       else await addBlock({day:dayForDate(form.date),date:form.date,room:form.room,planId:form.planId,...payload})
       pushToast(form.id ? 'Block updated' : 'Dated classroom block saved', {emoji:'✅',tone:'mint'})
       setForm(null)
-    } catch(err) {setError(err.message || 'Could not save. Your block draft is still here.')} finally {setBusy(false)}
+    } catch(err) {setError(errorText(err, 'Could not save. Your block draft is still here.'))} finally {setBusy(false)}
 
   }
 
@@ -331,7 +332,7 @@ function Builder({ plan, blocks, selection, setTheme, addBlock, updateBlock, del
               <Pill className={`mt-1 ${PROGRAM_PILL[b.program]}`}>{PROGRAM_EMOJI[b.program]} {b.program}</Pill>
             </div>
             <button onClick={() => startEdit(b)} className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-brand-600"><Pencil size={16} /></button>
-            <button disabled={busy} aria-label={`Delete ${b.title}`} onClick={async () => {if(!window.confirm(`Remove ${b.title}?`)) return; setBusy(true); setError(''); try {await deleteBlock({id:b.id}); pushToast('Block removed',{emoji:'🗑️',tone:'coral'})} catch(err) {setError(err.message || 'Could not remove block.')} finally {setBusy(false)}}} className="rounded-xl p-2 text-slate-300 hover:bg-coral-400/10 hover:text-coral-600"><Trash2 size={16} /></button>
+            <button disabled={busy} aria-label={`Delete ${b.title}`} onClick={async () => {if(!window.confirm(`Remove ${b.title}?`)) return; setBusy(true); setError(''); try {await deleteBlock({id:b.id}); pushToast('Block removed',{emoji:'🗑️',tone:'coral'})} catch(err) {setError(errorText(err, 'Could not remove block.'))} finally {setBusy(false)}}} className="rounded-xl p-2 text-slate-300 hover:bg-coral-400/10 hover:text-coral-600"><Trash2 size={16} /></button>
           </div>
         ))}
         {dayBlocks.length === 0 && <Card><p className="py-5 text-center text-sm font-semibold text-slate-400">No blocks for {day}. Add the first one.</p></Card>}
@@ -376,14 +377,14 @@ function TrainingManager({ resources, addResource, removeResource, pushToast }) 
     try { const url=new URL(form.url); if(!['https:','http:'].includes(url.protocol)) throw Error('Use a valid https:// link.') } catch {setError('Use a valid https:// training link.');return}
     setBusy(true)
     try { await addResource({title:form.title,url:form.url,type:form.type,note:form.note,category:form.category || 'General'}); pushToast('Shared with all educators',{emoji:'📚',tone:'mint'}); setForm(null) }
-    catch(err) {setError(err.message || 'Could not share. Your draft is still here.')} finally {setBusy(false)}
+    catch(err) {setError(errorText(err, 'Could not share. Your draft is still here.'))} finally {setBusy(false)}
   }
 
   return (
     <div className="space-y-4">
       <p className="text-sm font-medium text-slate-500">Share websites and YouTube videos as ongoing training. Everything here appears in every educator’s <span className="font-bold text-slate-600">Training</span> tab.</p>
       {error && <p role="alert" className="rounded-xl bg-coral-50 p-3 text-sm text-coral-700">{error}</p>}
-      <TrainingList resources={resources} onRemove={async a => {if(busy) return; setBusy(true);setError('');try{await removeResource(a);pushToast('Removed',{emoji:'🗑️',tone:'coral'})}catch(err){setError(err.message || 'Could not remove training material.')}finally{setBusy(false)}}} />
+      <TrainingList resources={resources} onRemove={async a => {if(busy) return; setBusy(true);setError('');try{await removeResource(a);pushToast('Removed',{emoji:'🗑️',tone:'coral'})}catch(err){setError(errorText(err, 'Could not remove training material.'))}finally{setBusy(false)}}} />
       {form ? (
         <Card className="space-y-3 ring-2 ring-brand-200">
           <div className="flex items-center justify-between">
@@ -437,24 +438,29 @@ export function FamilyPlanManager({lessonPlan,lessonBlocks}) {
   const rooms = [...new Set([...childrenList.map(child => child.room), ...(plans || []).map(plan => plan.room), lessonPlan?.room].filter(room => room && room !== 'Unassigned'))].sort()
   const submit = async e => {
     e.preventDefault(); if (busy || uploading) return; setBusy(true); setError('')
+    const share = e.nativeEvent.submitter?.value === 'share'
     try {
       const fields = Object.fromEntries(Object.keys(blankFamilyPlan).map(k => [k, k === 'room' ? form[k] || undefined : form[k]]))
       if (fields.period === 'day') fields.endDate = fields.startDate
-      await save({ ...fields, ...(form.id ? { id: form.id } : {}) })
-      setForm(null); pushToast('Draft saved. Publish when you’re ready for families to see it.', { emoji: '📚', tone: 'mint' })
-    } catch (err) { setError(err.message || 'Could not save the plan.') } finally { setBusy(false) }
+      const id = await save({ ...fields, ...(form.id ? { id: form.id } : {}) })
+      if (share) {
+        try { await publish({ id, published: true }) }
+        catch (err) { setForm(current => ({ ...current, id })); throw err }
+      }
+      setForm(null); pushToast(share ? 'Saved and shared. Families can see it now.' : 'Draft saved. Publish when you’re ready for families to see it.', { emoji: '📚', tone: 'mint' })
+    } catch (err) { setError(errorText(err, 'Could not save the plan.')) } finally { setBusy(false) }
   }
   const changePublish = async plan => {
     if (busy || uploading) return
     setError(''); setBusy(true)
     try { const delivery = await publish({ id: plan.id, published: plan.status !== 'published' }); pushToast(plan.status === 'published' ? 'Plan returned to draft' : `Update is now visible to families${delivery?.queued ? `. ${delivery.queued} parent email ${delivery.queued === 1 ? 'alert' : 'alerts'} queued.` : ''}`, { emoji: '📚', tone: 'mint' }) }
-    catch (err) { setError(err.message || 'Could not update publication.') } finally { setBusy(false) }
+    catch (err) { setError(errorText(err, 'Could not update publication.')) } finally { setBusy(false) }
   }
   const erase = async plan => {
     if (busy || uploading) return
     if (!window.confirm(`Delete the family plan “${plan.title}”?`)) return
     setBusy(true);setError('')
-    try { await remove({ id: plan.id }) } catch (err) { setError(err.message || 'Could not remove the plan.') } finally {setBusy(false)}
+    try { await remove({ id: plan.id }) } catch (err) { setError(errorText(err, 'Could not remove the plan.')) } finally {setBusy(false)}
   }
   const copy = async plan => {
     try { await navigator.clipboard.writeText(`${plan.title}\n${plan.startDate} – ${plan.endDate}\n${plan.room || 'All rooms'}\n\n${plan.overview}\n\nActivities\n${plan.activities}\n\nLearning goals\n${plan.goals}`); pushToast('Plan copied for sharing', { emoji: '📋' }) }
@@ -485,6 +491,7 @@ export function FamilyPlanManager({lessonPlan,lessonBlocks}) {
       {form.kind === 'schedule' && <ScheduleAgendaEditor value={form.agenda || []} onChange={agenda => setForm(current => ({ ...current, agenda }))} disabled={busy || uploading} />}
       {[['overview', 'Overview for parents'], ['activities', 'Activities to look forward to'], ['goals', 'Learning goals']].map(([key, label]) => <label key={key} className="block text-sm font-semibold">{label}<textarea rows={key === 'activities' ? 6 : 3} maxLength={15000} className="input mt-1" value={form[key]} onChange={set(key)} /></label>)}
       <button className="btn-primary" disabled={busy || uploading}><Save size={16} />{uploading ? 'Wait for files to finish uploading…' : busy ? 'Saving…' : 'Save draft'}</button>
+      <button name="mode" value="share" className="btn-ghost ml-2" disabled={busy || uploading}>Save and share with parents</button>
     </form></Card>}
     {plans === undefined ? <p className="text-sm text-slate-500">Loading plans…</p> : !plans.length ? <Card><p className="text-sm text-slate-600">No family updates yet. Add a schedule photo or a daily, weekly or monthly learning plan above.</p></Card> : plans.map(plan => <Card key={plan.id}>
       <div className="flex flex-wrap items-start justify-between gap-3"><div><Pill className={plan.status === 'published' ? 'bg-mint-100 text-mint-700' : 'bg-slate-100 text-slate-500'}>{plan.status === 'published' ? 'Visible to families' : 'Draft · private'}</Pill><h3 className="mt-2 text-xl">{plan.title}</h3><p className="mt-1 text-sm text-slate-500">{plan.startDate} – {plan.endDate} · {plan.room || 'All rooms'}</p></div><button disabled={busy || uploading} onClick={() => erase(plan)} className="p-2 text-coral-500" aria-label={`Delete ${plan.title}`}><Trash2 size={16} /></button></div>

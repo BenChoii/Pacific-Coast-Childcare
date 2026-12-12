@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useState, useMemo, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useQuery, useMutation } from 'convex/react'
@@ -401,7 +402,7 @@ export function QuickLog({ compact = false }) {
       pushToast(`${svc.name} logged for ${child.first || child.name} — ${money(amount)}`, { emoji: svc.emoji, tone: 'mint' })
       setSvc(null); setChildId(''); setMinutes(15)
     } catch (e) {
-      pushToast(String(e?.message || '').includes('authenticated') ? 'Sign in to log charges (demo is read-only).' : (e?.message || 'Could not log.'), { emoji: '⚠️', tone: 'coral' })
+      pushToast(String(e?.message || '').includes('authenticated') ? 'Sign in to log charges (demo is read-only).' : (errorText(e,'Could not log.')), { emoji: '⚠️', tone: 'coral' })
     } finally { setBusy(false) }
   }
 
@@ -464,7 +465,7 @@ function ExtrasManager() {
 
   const guard = async (fn, okMsg, emoji = '✅') => {
     try { await fn(); if (okMsg) pushToast(okMsg, { emoji, tone: 'mint' }) } catch (e) {
-      pushToast(String(e?.message || '').includes('authenticated') ? 'Demo is read-only — sign in to manage extras.' : (e?.message || 'That didn’t work.'), { emoji: '⚠️', tone: 'coral' })
+      pushToast(String(e?.message || '').includes('authenticated') ? 'Demo is read-only — sign in to manage extras.' : (errorText(e,'That didn’t work.')), { emoji: '⚠️', tone: 'coral' })
     }
   }
   const plans = services.filter((s) => s.kind === 'plan' && s.active)

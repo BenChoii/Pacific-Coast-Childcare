@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useState, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useMutation } from 'convex/react'
@@ -90,7 +91,7 @@ export function IntakeDesk() {
       setResult({ childName: first, parentName: fields.parentName.trim(), email, emailQueued: !!emailQueued, linked: true, link: `${window.location.origin}/join?t=${token}` })
       setStep('done')
     } catch (error) {
-      setSaveError(childId ? 'The child record is already created. The remaining care details or invitation could not be saved. Keep this form open and retry to finish the same child.' : error?.message || 'Could not finish intake. Keep this form open and retry.')
+      setSaveError(childId ? 'The child record is already created. The remaining care details or invitation could not be saved. Keep this form open and retry to finish the same child.' : errorText(error, 'Could not finish intake. Keep this form open and retry.'))
     } finally { setBusy(false) }
   }
   const copy = async () => {

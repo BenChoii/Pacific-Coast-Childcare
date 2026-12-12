@@ -1,5 +1,5 @@
 import { query, mutation, internalMutation } from './_generated/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { childBelongsToParent, requireAdmin, resolveFacilityId } from './lib'
 import { recordOwnerEvent } from './notifications'
@@ -13,14 +13,14 @@ const fields = {
 }
 const dateOK = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T12:00:00Z')) && new Date(s + 'T12:00:00Z').toISOString().slice(0, 10) === s
 function validate(args: any) {
-  if (!args.title.trim() || args.title.length > 160) throw new Error('Add a title of up to 160 characters.')
-  if (!dateOK(args.startDate) || !dateOK(args.endDate) || args.endDate < args.startDate) throw new Error('Choose a valid date range.')
-  if (args.description.length > 5000 || (args.room?.length ?? 0) > 100) throw new Error('Please shorten the details.')
+  if (!args.title.trim() || args.title.length > 160) throw new ConvexError('Add a title of up to 160 characters.')
+  if (!dateOK(args.startDate) || !dateOK(args.endDate) || args.endDate < args.startDate) throw new ConvexError('Choose a valid date range.')
+  if (args.description.length > 5000 || (args.room?.length ?? 0) > 100) throw new ConvexError('Please shorten the details.')
   const time = /^([01]\d|2[0-3]):[0-5]\d$/
-  if ((args.startTime && !time.test(args.startTime)) || (args.endTime && !time.test(args.endTime))) throw new Error('Choose valid start and end times.')
-  if (args.endTime && !args.startTime) throw new Error('Add a start time before the end time.')
-  if (args.startTime && args.endTime && args.startDate === args.endDate && args.endTime <= args.startTime) throw new Error('The end time must be after the start time.')
-  if ((args.remindDaysBefore || []).some((n: number) => !Number.isInteger(n) || n < 0 || n > 30) || (args.remindDaysBefore || []).length > 4) throw new Error('Choose up to four reminder days between 0 and 30.')
+  if ((args.startTime && !time.test(args.startTime)) || (args.endTime && !time.test(args.endTime))) throw new ConvexError('Choose valid start and end times.')
+  if (args.endTime && !args.startTime) throw new ConvexError('Add a start time before the end time.')
+  if (args.startTime && args.endTime && args.startDate === args.endDate && args.endTime <= args.startTime) throw new ConvexError('The end time must be after the start time.')
+  if ((args.remindDaysBefore || []).some((n: number) => !Number.isInteger(n) || n < 0 || n > 30) || (args.remindDaysBefore || []).length > 4) throw new ConvexError('Choose up to four reminder days between 0 and 30.')
 }
 
 
@@ -56,7 +56,7 @@ export const save = mutation({
     const wasEdit = !!id
     if (id) {
       const row = await ctx.db.get(id)
-      if (!row || row.facilityId !== facilityId) throw new Error('Calendar entry not found.')
+      if (!row || row.facilityId !== facilityId) throw new ConvexError('Calendar entry not found.')
       await ctx.db.patch(id, data)
     } else id = await ctx.db.insert('calendarEvents', { ...data, facilityId, createdBy: userId, createdAt: Date.now() })
     if (notify) {
@@ -74,7 +74,7 @@ export const remove = mutation({
   handler: async (ctx, { id }) => {
     const { facilityId, userId } = await requireAdmin(ctx)
     const row = await ctx.db.get(id)
-    if (!row || row.facilityId !== facilityId) throw new Error('Calendar entry not found.')
+    if (!row || row.facilityId !== facilityId) throw new ConvexError('Calendar entry not found.')
     await ctx.db.delete(id)
     await recordOwnerEvent(ctx, { facilityId, actorId: userId, type: 'calendar.removed', summary: `Calendar entry ${row.title} (${row.startDate} to ${row.endDate}) removed.` })
   },

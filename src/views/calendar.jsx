@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { CalendarDays, Plus, Pencil, Trash2, Save, X, Clock, MapPin, BellRing, PartyPopper, Ban, Gift, CalendarPlus, Loader2 } from 'lucide-react'
@@ -94,13 +95,23 @@ const blank = (date = '') => ({ title: '', startDate: date, endDate: '', kind: '
 
 function EventEditor({ form, setForm, rooms, busy, error, onSave, onClose, onDelete }) {
   const first = useRef(null)
-  useEffect(() => { first.current?.focus({ preventScroll: true }); const onKey = e => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [onClose])
+  // Focus the name once, when the editor opens. This must not depend on onClose
+  // (a new function on every keystroke), or typing anywhere jumps back to Name.
+  useEffect(() => { first.current?.focus({ preventScroll: true }) }, [])
+  const opened = useRef(form)
+  const close = () => {
+    if (JSON.stringify(form) !== JSON.stringify(opened.current) && !window.confirm('Discard what you typed?')) return
+    onClose()
+  }
+  const closeRef = useRef(close)
+  closeRef.current = close
+  useEffect(() => { const onKey = e => { if (e.key === 'Escape') closeRef.current() }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [])
   const set = key => e => setForm({ ...form, [key]: e.target.value })
   const isEvent = form.kind === 'event', editing = !!form.id
   const toggleRemind = days => setForm({ ...form, remindDaysBefore: form.remindDaysBefore.includes(days) ? form.remindDaysBefore.filter(n => n !== days) : [...form.remindDaysBefore, days] })
-  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-6" onMouseDown={e => { if (e.target === e.currentTarget) close() }}>
     <form role="dialog" aria-modal="true" aria-labelledby="event-editor-title" onSubmit={onSave} className="max-h-[94dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-playful sm:rounded-3xl">
-      <div className="flex items-center justify-between"><h2 id="event-editor-title" className="text-2xl">{editing ? 'Edit calendar entry' : 'Add to the calendar'}</h2><button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><X size={20} /></button></div>
+      <div className="flex items-center justify-between"><h2 id="event-editor-title" className="text-2xl">{editing ? 'Edit calendar entry' : 'Add to the calendar'}</h2><button type="button" onClick={close} aria-label="Close" className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><X size={20} /></button></div>
       <fieldset>
         <legend className="mb-2 text-sm font-bold">What is it?</legend>
         <div className="grid grid-cols-3 gap-2" role="radiogroup">
@@ -128,7 +139,7 @@ function EventEditor({ form, setForm, rooms, busy, error, onSave, onClose, onDel
       {error && <p role="alert" className="rounded-2xl bg-coral-400/15 px-4 py-3 text-sm font-semibold text-coral-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn-primary" disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}{busy ? 'Saving…' : editing ? 'Save changes' : 'Add to calendar'}</button>
-        <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn-ghost" onClick={close}>Cancel</button>
         {editing && <button type="button" className="btn-ghost ml-auto text-coral-600" onClick={onDelete}><Trash2 size={16} />Delete</button>}
       </div>
     </form>
@@ -149,11 +160,11 @@ export function DirectorCalendar() {
       await save({ ...(form.id ? { id: form.id } : {}), title: form.title, startDate: form.startDate, endDate: form.multiDay && form.endDate ? form.endDate : form.startDate, kind: form.kind, description: form.description, room: form.room || undefined,
         ...(form.kind === 'event' && form.startTime ? { startTime: form.startTime, ...(form.endTime ? { endTime: form.endTime } : {}) } : {}), ...(form.kind === 'event' && form.remindDaysBefore.length ? { remindDaysBefore: form.remindDaysBefore } : {}), notify: form.notify })
       pushToast(`${form.id ? 'Saved' : 'Added'} “${form.title.trim()}”${form.notify ? '. Families were told.' : '.'}`, { emoji: '📅', tone: 'mint' }); setForm(null)
-    } catch (err) { setError(typeof err?.data === 'string' ? err.data : err.message?.replace(/^.*Uncaught Error: /, '').split('\n')[0] || 'Could not save this. Your details are still here.') } finally { setBusy(false) }
+    } catch (err) { setError(errorText(err, 'Could not save this. Your details are still here.')) } finally { setBusy(false) }
   }
   const erase = async event => {
     if (!window.confirm(`Remove “${event.title}” from the family calendar?`)) return
-    try { await remove({ id: event.id }); setForm(null); pushToast('Removed from the calendar', { emoji: '📅' }) } catch (err) { setError(err.message || 'Could not remove this entry.') }
+    try { await remove({ id: event.id }); setForm(null); pushToast('Removed from the calendar', { emoji: '📅' }) } catch (err) { setError(errorText(err, 'Could not remove this entry.')) }
   }
   const visible = (events || []).filter(e => showPast || e.endDate >= today)
   const months = useMemo(() => { const map = new Map(); for (const e of visible) { const key = e.startDate.slice(0, 7); map.set(key, [...(map.get(key) || []), e]) } return [...map.entries()] }, [visible])
