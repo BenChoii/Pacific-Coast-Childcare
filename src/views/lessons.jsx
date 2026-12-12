@@ -490,8 +490,10 @@ export function FamilyPlanManager({lessonPlan,lessonBlocks}) {
       <PlanAttachmentEditor attachments={form.attachments || []} onChange={attachments => setForm(current => ({ ...current, attachments }))} disabled={busy} onBusyChange={setUploading} />
       {form.kind === 'schedule' && <ScheduleAgendaEditor value={form.agenda || []} onChange={agenda => setForm(current => ({ ...current, agenda }))} disabled={busy || uploading} />}
       {[['overview', 'Overview for parents'], ['activities', 'Activities to look forward to'], ['goals', 'Learning goals']].map(([key, label]) => <label key={key} className="block text-sm font-semibold">{label}<textarea rows={key === 'activities' ? 6 : 3} maxLength={15000} className="input mt-1" value={form[key]} onChange={set(key)} /></label>)}
-      <button className="btn-primary" disabled={busy || uploading}><Save size={16} />{uploading ? 'Wait for files to finish uploading…' : busy ? 'Saving…' : 'Save draft'}</button>
-      <button name="mode" value="share" className="btn-ghost ml-2" disabled={busy || uploading}>Save and share with parents</button>
+      <div className="flex flex-wrap gap-2">
+        <button name="mode" value="share" className="btn-primary" disabled={busy || uploading}><Save size={16} />{uploading ? 'Wait for files to finish uploading…' : busy ? 'Saving…' : 'Save and share with parents'}</button>
+        <button className="btn-ghost" disabled={busy || uploading}>Save draft</button>
+      </div>
     </form></Card>}
     {plans === undefined ? <p className="text-sm text-slate-500">Loading plans…</p> : !plans.length ? <Card><p className="text-sm text-slate-600">No family updates yet. Add a schedule photo or a daily, weekly or monthly learning plan above.</p></Card> : plans.map(plan => <Card key={plan.id}>
       <div className="flex flex-wrap items-start justify-between gap-3"><div><Pill className={plan.status === 'published' ? 'bg-mint-100 text-mint-700' : 'bg-slate-100 text-slate-500'}>{plan.status === 'published' ? 'Visible to families' : 'Draft · private'}</Pill><h3 className="mt-2 text-xl">{plan.title}</h3><p className="mt-1 text-sm text-slate-500">{plan.startDate} – {plan.endDate} · {plan.room || 'All rooms'}</p></div><button disabled={busy || uploading} onClick={() => erase(plan)} className="p-2 text-coral-500" aria-label={`Delete ${plan.title}`}><Trash2 size={16} /></button></div>
