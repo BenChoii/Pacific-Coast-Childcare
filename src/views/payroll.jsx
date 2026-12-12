@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useAction } from 'convex/react'
 import { api } from '../../convex/_generated/api'
@@ -68,7 +69,7 @@ function PaySetup({ settings }) {
           {PERIODS.map(([id, label]) => (
             <button
               key={id}
-              onClick={async () => { setError(''); try { await setPeriod({ payPeriod: id }) } catch (e) { setError(e.message || 'Could not save pay period.') } }}
+              onClick={async () => { setError(''); try { await setPeriod({ payPeriod: id }) } catch (e) { setError(errorText(e, 'Could not save pay period.')) } }}
               className={`rounded-xl px-4 py-2 text-sm font-bold transition ${settings.payPeriod === id ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
             >
               {label}
@@ -109,7 +110,7 @@ function EducatorPayRow({ ed, onSave }) {
       await onSave({ educatorId: ed._id, payType, payRate: +rate, vacationPct: vac })
       setSaved(true)
       setTimeout(() => setSaved(false), 1800)
-    } catch (e) { setError(e.message || 'Could not save pay settings.') } finally {
+    } catch (e) { setError(errorText(e, 'Could not save pay settings.')) } finally {
       setSaving(false)
     }
   }
@@ -219,7 +220,7 @@ function RunPayroll({ settings, onRan }) {
       })
       onRan(res.runId)
     } catch (e) {
-      setError(e.message || 'Could not generate the pay run.')
+      setError(errorText(e, 'Could not generate the pay run.'))
     } finally {
       setBusy(false)
     }
@@ -429,7 +430,7 @@ function RunDetail({ runId, onBack }) {
       </div>
 
       <button
-        disabled={voiding || run.status === 'void'} onClick={async () => { if (!confirm('Void this pay run? Its history and stubs will remain available.')) return; setVoiding(true); setError(''); try { await del({ runId }) } catch (e) { setError(e.message || 'Could not void this run.') } finally { setVoiding(false) } }}
+        disabled={voiding || run.status === 'void'} onClick={async () => { if (!confirm('Void this pay run? Its history and stubs will remain available.')) return; setVoiding(true); setError(''); try { await del({ runId }) } catch (e) { setError(errorText(e, 'Could not void this run.')) } finally { setVoiding(false) } }}
         className="inline-flex items-center gap-1.5 text-xs font-bold text-coral-500 hover:text-coral-600"
       >
         <Trash2 size={13} /> {run.status === 'void' ? 'Run voided' : voiding ? 'Voiding…' : 'Void this run'}
@@ -503,7 +504,7 @@ function OnboardingAdmin() {
       setLink(`${window.location.origin}/onboard?t=${token}`)
       setName('')
       setCopied(false)
-    } catch (e) { setError(e.message || 'Could not create onboarding link.') } finally { setBusy(false) }
+    } catch (e) { setError(errorText(e, 'Could not create onboarding link.')) } finally { setBusy(false) }
   }
   const copy = async () => { try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1800) } catch { setError('Could not copy. Select and copy the link above.') } }
   const manage = async (profileId, operation) => {
@@ -513,7 +514,7 @@ function OnboardingAdmin() {
       if (operation === 'reissue') { const { token } = await reissue({ profileId }); setLink(`${window.location.origin}/onboard?t=${token}`); setCopied(false) }
       else if (operation === 'revoke') await revoke({ profileId })
       else await archive({ profileId })
-    } catch (e) { setError(e.message || 'Could not update this onboarding link.') } finally { setBusy(false) }
+    } catch (e) { setError(errorText(e, 'Could not update this onboarding link.')) } finally { setBusy(false) }
   }
 
   return (
@@ -602,7 +603,7 @@ function ProfileDetail({ profileId, onBack }) {
   const doReveal = async () => {
     setRevealing(true)
     setError('')
-    try { setSecret(await reveal({ profileId })) } catch (e) { setError(e.message || 'Could not reveal.') } finally { setRevealing(false) }
+    try { setSecret(await reveal({ profileId })) } catch (e) { setError(errorText(e, 'Could not reveal.')) } finally { setRevealing(false) }
   }
 
   const rows = [
@@ -648,7 +649,7 @@ function ProfileDetail({ profileId, onBack }) {
           <ul className="mt-2 space-y-1.5">
             {p.documents.map((d, i) => (
               <li key={i}>
-                <button disabled={!d.hasFile} onClick={async () => { setError(''); try { await downloadPrivate(d.storageId, d.name) } catch (e) { setError(e.message || 'Could not download this document.') } }} className="flex w-full items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm font-bold text-brand-700 hover:bg-slate-100">
+                <button disabled={!d.hasFile} onClick={async () => { setError(''); try { await downloadPrivate(d.storageId, d.name) } catch (e) { setError(errorText(e, 'Could not download this document.')) } }} className="flex w-full items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm font-bold text-brand-700 hover:bg-slate-100">
                   <FileText size={15} /> <span className="truncate">{d.name}</span> <Download size={14} className="ml-auto" />
                 </button>
               </li>
@@ -657,7 +658,7 @@ function ProfileDetail({ profileId, onBack }) {
         )}
       </Card>
 
-      <button disabled={archiving || p.status === 'archived'} onClick={async () => { if (!confirm('Archive this onboarding profile? Its employment record and documents will be preserved.')) return; setArchiving(true); setError(''); try { await del({ profileId }); setSecret(null) } catch (e) { setError(e.message || 'Could not archive this profile.') } finally { setArchiving(false) } }} className="inline-flex items-center gap-1.5 text-xs font-bold text-coral-500 hover:text-coral-600">
+      <button disabled={archiving || p.status === 'archived'} onClick={async () => { if (!confirm('Archive this onboarding profile? Its employment record and documents will be preserved.')) return; setArchiving(true); setError(''); try { await del({ profileId }); setSecret(null) } catch (e) { setError(errorText(e, 'Could not archive this profile.')) } finally { setArchiving(false) } }} className="inline-flex items-center gap-1.5 text-xs font-bold text-coral-500 hover:text-coral-600">
         <Trash2 size={13} /> {p.status === 'archived' ? 'Profile archived' : archiving ? 'Archiving…' : 'Archive profile'}
       </button>
     </div>

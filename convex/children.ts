@@ -1,5 +1,5 @@
 import { query, mutation, internalMutation } from './_generated/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { resolveFacilityId, requireAdmin, requireFacility, childBelongsToParent } from './lib'
@@ -27,10 +27,11 @@ export const list = query({
     const states = await attendanceForDate(ctx, fid, date)
     const window = dateWindow(date, facility)
     const explicitActivities = await ctx.db.query('activities').withIndex('by_facility_date', q => q.eq('facilityId', fid).eq('date', date)).collect()
-    const legacyActivities = await ctx.db.query('activities').withIndex('by_facility', q => q.eq('facilityId', fid)).filter(q => q.and(q.gte(q.field('_creationTime'), window.start), q.lt(q.field('_creationTime'), window.end))).collect()
-    const dayActivities = [...new Map([...explicitActivities, ...legacyActivities].map(a => [a._id, a])).values()].filter(a => (a.date || localDate(a.occurredAt || a._creationTime, facility)) === date)
+    // Older rows have no date/createdAt, so they are found by when they were saved.
+    const legacyActivities = await ctx.db.query('activities').withIndex('by_facility_date', q => q.eq('facilityId', fid).eq('date', undefined).gte('_creationTime', window.start).lt('_creationTime', window.end)).collect()
+    const dayActivities = [...explicitActivities, ...legacyActivities].filter(a => (a.date || localDate(a.occurredAt || a._creationTime, facility)) === date)
     const explicitPhotos = await ctx.db.query('photos').withIndex('by_facility_created', q => q.eq('facilityId', fid).gte('createdAt', window.start).lt('createdAt', window.end)).collect()
-    const legacyPhotos = await ctx.db.query('photos').withIndex('by_facility', q => q.eq('facilityId', fid)).filter(q => q.and(q.gte(q.field('_creationTime'), window.start), q.lt(q.field('_creationTime'), window.end))).collect()
+    const legacyPhotos = await ctx.db.query('photos').withIndex('by_facility_created', q => q.eq('facilityId', fid).eq('createdAt', undefined).gte('_creationTime', window.start).lt('_creationTime', window.end)).collect()
     const dayPhotos = [...new Map([...explicitPhotos, ...legacyPhotos].map(p => [p._id, p])).values()]
     const out = []
     const todayLocal = localDate(Date.now(), facility)
@@ -84,7 +85,7 @@ export const insert = internalMutation({
   handler: async (ctx, { age: typedAge, dateOfBirth, ...args }) => {
     const facility = await ctx.db.get(args.facilityId)
     const today = localDate(Date.now(), facility)
-    if (dateOfBirth && (!ageLabel(dateOfBirth, today))) throw new Error('Choose a valid date of birth that is not in the future.')
+    if (dateOfBirth && (!ageLabel(dateOfBirth, today))) throw new ConvexError('Choose a valid date of birth that is not in the future.')
     const age = (dateOfBirth && ageLabel(dateOfBirth, today)) || typedAge || 'Not provided'
     const all = await ctx.db
       .query('children')
@@ -122,7 +123,7 @@ async function releaseChild(ctx: any, id: any) {
   const membership = await requireAdmin(ctx)
   const { facilityId, userId } = membership
   const child = await ctx.db.get(id)
-  if (!child || child.facilityId !== facilityId) throw new Error('Child not found.')
+  if (!child || child.facilityId !== facilityId) throw new ConvexError('Child not found.')
   if (child.archivedAt) return { ok: true }
   await closeAttendanceForEnrolmentChange(ctx, membership, child)
   await ctx.db.patch(id, { archivedAt: Date.now(), releasedBy: userId, status: 'released' })
@@ -165,7 +166,7 @@ export const restore = mutation({
     const membership = await requireAdmin(ctx)
     const { facilityId, userId } = membership
     const child = await ctx.db.get(id)
-    if (!child || child.facilityId !== facilityId) throw new Error('Child not found.')
+    if (!child || child.facilityId !== facilityId) throw new ConvexError('Child not found.')
     if (!child.archivedAt) return { ok: true }
     // Also repair an enrolment archived by an older client that did not close
     // its current-day attendance; append only, never rewrite prior events.
@@ -189,7 +190,7 @@ export const assignRoom = mutation({
   handler: async (ctx, { id, room }) => {
     const { facilityId, userId } = await requireAdmin(ctx)
     const child = await ctx.db.get(id)
-    if (!child || child.facilityId !== facilityId || child.archivedAt) throw new Error('Active child not found.')
+    if (!child || child.facilityId !== facilityId || child.archivedAt) throw new ConvexError('Active child not found.')
     const nextRoom = room.trim() || 'Unassigned'
     await ctx.db.patch(id, { room: nextRoom })
     await recordOwnerEvent(ctx, { facilityId, actorId: userId, type: 'child_class_changed', summary: `${child.name}'s class changed to ${nextRoom}.` })
@@ -203,8 +204,8 @@ export const setTuition = mutation({
   handler: async (ctx, { id, monthlyTuition }) => {
     const { facilityId } = await requireAdmin(ctx)
     const child = await ctx.db.get(id)
-    if (!child || child.facilityId !== facilityId) throw new Error('Not found')
-    if (!Number.isFinite(monthlyTuition) || monthlyTuition < 0 || monthlyTuition > 100000) throw new Error('Enter a valid non-negative monthly tuition.')
+    if (!child || child.facilityId !== facilityId) throw new ConvexError('Not found')
+    if (!Number.isFinite(monthlyTuition) || monthlyTuition < 0 || monthlyTuition > 100000) throw new ConvexError('Enter a valid non-negative monthly tuition.')
     await ctx.db.patch(id, { monthlyTuition: Math.round(monthlyTuition * 100) / 100 })
   },
 })
@@ -215,11 +216,11 @@ export const claim = mutation({
   args: { id: v.id('children') },
   handler: async (ctx, { id }) => {
     const uid = await getAuthUserId(ctx)
-    if (!uid) throw new Error('Sign in first')
+    if (!uid) throw new ConvexError('Sign in first')
     const child = await ctx.db.get(id)
     const user = await ctx.db.get(uid)
     if (!user || user.accessStatus === 'suspended' || !child || child.archivedAt || child.facilityId !== user.facilityId || !childBelongsToParent(child, uid)) {
-      throw new Error('Ask the director for an invitation linked to your child.')
+      throw new ConvexError('Ask the director for an invitation linked to your child.')
     }
     return { ok: true }
   },
@@ -230,9 +231,9 @@ export const setEnrollmentDays = mutation({
   handler: async (ctx, { id, days }) => {
     const { facilityId, userId } = await requireAdmin(ctx)
     const child = await ctx.db.get(id)
-    if (!child || child.facilityId !== facilityId || child.archivedAt) throw new Error('Active child not found.')
+    if (!child || child.facilityId !== facilityId || child.archivedAt) throw new ConvexError('Active child not found.')
     const validDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-    if (days.some((day) => !validDays.includes(day))) throw new Error('Choose valid weekdays.')
+    if (days.some((day) => !validDays.includes(day))) throw new ConvexError('Choose valid weekdays.')
     const enrollmentDays = validDays.filter((day) => days.includes(day))
     await ctx.db.patch(id, { enrollmentDays })
     await recordOwnerEvent(ctx, { facilityId, actorId: userId, type: 'child_schedule_changed', summary: `${child.name}'s attendance days were updated.` })
@@ -242,7 +243,7 @@ export const setEnrollmentDays = mutation({
 
 const contact = v.object({ name: v.string(), relationship: v.string(), phone: v.string() })
 function contacts(rows: any[], label: string) {
-  if (rows.length > 12) throw new Error(`Keep ${label} to 12 contacts.`)
+  if (rows.length > 12) throw new ConvexError(`Keep ${label} to 12 contacts.`)
   return rows.map(c => ({ name: cleanText(c.name, 'Contact name', 160, true), relationship: cleanText(c.relationship, 'Relationship', 80, true), phone: cleanText(c.phone, 'Contact phone', 60, true) }))
 }
 export const updateProfile = mutation({
@@ -259,13 +260,13 @@ export const updateProfile = mutation({
     if (fields.age !== undefined) patch.age = cleanText(fields.age, 'Age', 60, true)
     if (fields.room !== undefined) patch.room = cleanText(fields.room, 'Room', 100, true)
     if (fields.dateOfBirth !== undefined) {
-      if (fields.dateOfBirth && (checkedDate(fields.dateOfBirth, facility) > localDate(Date.now(), facility))) throw new Error('Date of birth cannot be in the future.')
+      if (fields.dateOfBirth && (checkedDate(fields.dateOfBirth, facility) > localDate(Date.now(), facility))) throw new ConvexError('Date of birth cannot be in the future.')
       patch.dateOfBirth = fields.dateOfBirth || undefined
       const derived = fields.dateOfBirth ? ageLabel(fields.dateOfBirth, localDate(Date.now(), facility)) : null
       if (derived) patch.age = derived
     }
     if (fields.allergies !== undefined) {
-      if (fields.allergies.length > 30) throw new Error('Use up to 30 allergy/care alerts.')
+      if (fields.allergies.length > 30) throw new ConvexError('Use up to 30 allergy/care alerts.')
       patch.allergies = fields.allergies.map(a => cleanText(a, 'Allergy', 300, true))
     }
     if (fields.careInstructions !== undefined) patch.careInstructions = cleanText(fields.careInstructions, 'Care instructions', 10000)
@@ -300,10 +301,10 @@ export const saveDocument = mutation({
     const { facilityId, userId } = await requireAdmin(ctx)
     const child = await authorizedChild(ctx, childId, facilityId)
     const existing = id ? await ctx.db.get(id) : null
-    if (id && (!existing || existing.facilityId !== facilityId || existing.childId !== childId)) throw new Error('Document not found.')
+    if (id && (!existing || existing.facilityId !== facilityId || existing.childId !== childId)) throw new ConvexError('Document not found.')
     const file = storageId || existing?.storageId
     if (storageId && storageId !== existing?.storageId) await assertOwnedUpload(ctx, storageId, facilityId, userId, ['child-document'])
-    if (status !== 'requested' && !file) throw new Error('Attach the document before marking it received or reviewed.')
+    if (status !== 'requested' && !file) throw new ConvexError('Attach the document before marking it received or reviewed.')
     const data = { label: cleanText(label, 'Document label', 160, true), status, notes: notes === undefined ? existing?.notes : cleanText(notes, 'Document notes', 5000), storageId: file, reviewedAt: status === 'reviewed' ? Date.now() : undefined, reviewedBy: status === 'reviewed' ? userId : undefined, updatedAt: Date.now() }
     if (id) await ctx.db.patch(id, data)
     else id = await ctx.db.insert('childDocuments', { ...data, facilityId, childId, createdBy: userId, createdAt: Date.now() })
@@ -316,7 +317,7 @@ export const submitDocument = mutation({
   handler: async (ctx, { id, storageId }) => {
     const { facilityId, userId, user } = await requireFacility(ctx)
     const document = await ctx.db.get(id)
-    if (!document || document.facilityId !== facilityId) throw new Error('Document not found.')
+    if (!document || document.facilityId !== facilityId) throw new ConvexError('Document not found.')
     const child = await authorizedChild(ctx, document.childId, facilityId, user, userId)
     await assertOwnedUpload(ctx, storageId, facilityId, userId, ['child-document'])
     await ctx.db.patch(id, { storageId, status: 'received', updatedAt: Date.now(), reviewedAt: undefined, reviewedBy: undefined })
@@ -329,7 +330,7 @@ export const removeDocument = mutation({
   handler: async (ctx, { id }) => {
     const { facilityId, userId } = await requireAdmin(ctx)
     const document = await ctx.db.get(id)
-    if (!document || document.facilityId !== facilityId) throw new Error('Document not found.')
+    if (!document || document.facilityId !== facilityId) throw new ConvexError('Document not found.')
     await ctx.db.delete(id)
     await recordOwnerEvent(ctx, { facilityId, actorId: userId, type: 'child_document_removed', summary: `Removed the ${document.label} care-document entry.` })
     return { ok: true }

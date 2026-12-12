@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useAction } from 'convex/react'
 import { LockKeyhole, RotateCcw, Users, AlertTriangle } from 'lucide-react'
@@ -35,7 +36,7 @@ export function MembershipManager({ audience = 'parent' }) {
       await setAccess({ id: selected.id, status: selected.accessStatus === 'suspended' ? 'active' : 'suspended' })
       pushToast(selected.accessStatus === 'suspended' ? 'Access restored.' : 'Access suspended.', { emoji: '🔒' })
       setSelected(null)
-    } catch (e) { setError(e.message || 'Could not change access. Please try again.') }
+    } catch (e) { setError(errorText(e, 'Could not change access. Please try again.')) }
     finally { setBusy(false) }
   }
   return (
@@ -102,7 +103,7 @@ export function ChildEnrollmentControls({ child, onReleased }) {
         if (action === 'unassign') setRoom('')
       }
       setAction(null)
-    } catch (e) { setError(e.message || 'Could not update enrolment. Please try again.') }
+    } catch (e) { setError(errorText(e, 'Could not update enrolment. Please try again.')) }
     finally { setBusy(false) }
   }
   return (
@@ -148,7 +149,7 @@ export function ReleasedChildren() {
       try { await syncQuantity({}) } catch { pushToast('Enrolment restored. Plan quantity could not refresh; check Account → Billing.', { emoji: '⚠️', tone: 'coral' }) }
       pushToast('Enrolment restored.')
       setSelected(null)
-    } catch (e) { setError(e.message || 'Could not restore enrolment.') }
+    } catch (e) { setError(errorText(e, 'Could not restore enrolment.')) }
     finally { setBusy(false) }
   }
   return (

@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useEffect, useRef, useState } from 'react'
 import { useAction } from 'convex/react'
 import { useAuthToken } from '@convex-dev/auth/react'
@@ -38,7 +39,7 @@ export function PlanAttachmentEditor({ attachments = [], onChange, disabled = fa
         next.push({ storageId: result.storageId, name: file.name.slice(0, 160), mimeType: file.type, size: file.size })
         if (mounted.current) onChange([...next])
       }
-    } catch (err) { if (mounted.current) setError(err.message || 'A file could not upload. Completed files are still attached; choose the remaining file again.') }
+    } catch (err) { if (mounted.current) setError(errorText(err, 'A file could not upload. Completed files are still attached; choose the remaining file again.')) }
     finally {
       input.value = ''
       if (mounted.current) { setUploading(false); onBusyChange?.(false) }
@@ -100,13 +101,13 @@ export function PrivatePlanAttachment({ attachment }) {
       if (request.current.version !== version) { URL.revokeObjectURL(url); return }
       if (request.current.url) URL.revokeObjectURL(request.current.url)
       request.current.url = url; setPreview({ key, url, mimeType: blob.type })
-    } catch (err) { if (request.current.version === version && !controller.signal.aborted) setError(err.message || 'Could not load this file. Please try again.') }
+    } catch (err) { if (request.current.version === version && !controller.signal.aborted) setError(errorText(err, 'Could not load this file. Please try again.')) }
     finally { if (request.current.version === version) setBusy(false) }
   }
   const save = async () => {
     setDownloading(true); setError('')
     try { await download(attachment.storageId, attachment.name) }
-    catch (err) { setError(err.message || 'Could not download this file. Please try again.') }
+    catch (err) { setError(errorText(err, 'Could not download this file. Please try again.')) }
     finally { setDownloading(false) }
   }
   const visible = preview?.key === key ? preview : null

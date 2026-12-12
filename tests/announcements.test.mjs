@@ -128,7 +128,7 @@ test('relay requires the private key and sends the announcement text', async () 
   res = fakeResponse(); await relay({ method: 'POST', headers: { authorization: 'Bearer k' }, body: event }, res)
   assert.equal(res.state.status, 200)
   assert.equal(sent[0].subject, 'Synthetic daycare: Pajama day')
-  assert.match(sent[0].text, /Bring a blanket\./); assert.match(sent[0].text, /open=messages/)
+  assert.match(sent[0].text, /Bring a blanket\./); assert.match(sent[0].text, /open=announcements/)
 })
 
 test('relay says why a copy failed so the director can see it', async () => {

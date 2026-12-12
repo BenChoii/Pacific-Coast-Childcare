@@ -12,7 +12,7 @@ const tones = {
 export default function Toasts() {
   const { toasts, dismissToast } = useApp()
   return (
-    <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-80 flex-col gap-3">
+    <div className="pointer-events-none fixed inset-x-3 bottom-24 z-50 flex flex-col gap-3 sm:left-auto sm:w-80 lg:bottom-5 lg:right-5">
       <AnimatePresence>
         {toasts.map((t) => (
           <motion.div

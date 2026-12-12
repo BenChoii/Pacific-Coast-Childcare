@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useQuery, useMutation, useAction } from 'convex/react'
@@ -93,7 +94,7 @@ export function InvoicingStudio() {
             <Pill className={STATUS_STYLE[inv.status]}>{inv.status === 'processing' ? 'e-Transfer sent' : inv.status}</Pill>
             {inv.status === 'processing' && (
               <button
-                onClick={async () => { try{await confirmPaid({ id: inv.id }); pushToast('Marked paid — receipt updated for the family.', { emoji: '✅', tone: 'mint' })}catch(error){pushToast(error.message||'Could not confirm receipt.',{tone:'coral'})} }}
+                onClick={async () => { try{await confirmPaid({ id: inv.id }); pushToast('Marked paid — receipt updated for the family.', { emoji: '✅', tone: 'mint' })}catch(error){pushToast(errorText(error,'Could not confirm receipt.'),{tone:'coral'})} }}
                 className="btn bg-mint-400/15 px-3 py-1.5 text-xs font-bold text-mint-600"
               >
                 <CheckCircle2 size={14} /> Confirm received
@@ -101,7 +102,7 @@ export function InvoicingStudio() {
             )}
             {inv.status === 'due' && (
               <button
-                onClick={async () => { if(!window.confirm('Void this invoice? The record will remain in history.'))return;try{await voidInvoice({ id: inv.id }); pushToast('Invoice voided.', { emoji: '🗑️' })}catch(error){pushToast(error.message||'Could not void invoice.',{tone:'coral'})} }}
+                onClick={async () => { if(!window.confirm('Void this invoice? The record will remain in history.'))return;try{await voidInvoice({ id: inv.id }); pushToast('Invoice voided.', { emoji: '🗑️' })}catch(error){pushToast(errorText(error,'Could not void invoice.'),{tone:'coral'})} }}
                 className="btn bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-500"
               >
                 <Ban size={14} /> Void
@@ -143,7 +144,7 @@ function BillingProfileCard() {
   const save = async () => {
     setBusy(true)
     try {await update(form);pushToast('Invoice branding saved.', { emoji: '🎨', tone: 'mint' })}
-    catch(error){pushToast(error.message||'Could not save. Your changes are still here.',{tone:'coral'})}
+    catch(error){pushToast(errorText(error,'Could not save. Your changes are still here.'),{tone:'coral'})}
     finally{setBusy(false)}
   }
 
@@ -154,7 +155,7 @@ function BillingProfileCard() {
       if (res?.url) { window.location.href = res.url; return }
       pushToast(res?.error || 'Stripe isn’t configured yet — card payments activate once Mitten’s Stripe key is set.', { emoji: 'ℹ️' })
     } catch (e) {
-      pushToast(String(e?.message || 'Could not start Stripe onboarding.'), { emoji: '⚠️', tone: 'coral' })
+      pushToast(errorText(e, 'Could not start Stripe onboarding.'), { emoji: '⚠️', tone: 'coral' })
     } finally { setBusy(false) }
   }
 
@@ -187,7 +188,7 @@ function BillingProfileCard() {
                 if (!file) return
                 setBusy(true)
                 try {const storageId = await uploadImage(file,'avatar');await setLogo({ storageId });pushToast('Logo updated.', { emoji: '🖼️', tone: 'mint' })}
-                catch(error){pushToast(error.message||'Logo could not be saved.',{tone:'coral'})}
+                catch(error){pushToast(errorText(error,'Logo could not be saved.'),{tone:'coral'})}
                 finally{setBusy(false)}
               }} />
             </label>
@@ -304,7 +305,7 @@ function CreateInvoiceSheet({ onClose }) {
       pushToast(`Invoice ${res.invId} issued for $${res.amount.toLocaleString()}.`, { emoji: '🧾', tone: 'mint' })
       onClose()
     } catch (e) {
-      pushToast(String(e?.message || 'Could not create the invoice.'), { emoji: '⚠️', tone: 'coral' })
+      pushToast(errorText(e, 'Could not create the invoice.'), { emoji: '⚠️', tone: 'coral' })
     } finally { setBusy(false) }
   }
 

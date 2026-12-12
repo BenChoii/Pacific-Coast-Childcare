@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MoreHorizontal, X } from 'lucide-react'
 import { useApp } from '../context/AppContext.jsx'
@@ -81,11 +81,12 @@ export default function BottomDock({ nav }) {
               <div className="mx-auto mb-5 h-1.5 w-12 rounded-full bg-slate-200" />
               <div className="mb-3 flex shrink-0 items-center justify-between"><h2 id="more-title" className="text-xl">More</h2><button aria-label="Close menu" className="btn-ghost !p-3" onClick={()=>setMoreOpen(false)}><X size={20}/></button></div>
               <div className="grid min-h-0 grid-cols-3 gap-3 overflow-y-auto overscroll-contain pb-2">
-                {moreItems.map((item) => {
+                {moreItems.map((item, index) => {
                   const active = view === item.id
-                  return (
+                  const heading = item.group && item.group !== moreItems[index - 1]?.group
+                  return (<Fragment key={item.id}>
+                    {heading && <p className="col-span-3 pt-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{item.group}</p>}
                     <motion.button
-                      key={item.id}
                       whileTap={{ scale: 0.94 }}
                       onClick={() => go(item.id)}
                       className={`flex flex-col items-center gap-2 rounded-2xl border p-4 transition ${
@@ -97,7 +98,7 @@ export default function BottomDock({ nav }) {
                       </span>
                       <span className="text-xs font-bold text-slate-600">{item.label}</span>
                     </motion.button>
-                  )
+                  </Fragment>)
                 })}
               </div>
             </motion.div>

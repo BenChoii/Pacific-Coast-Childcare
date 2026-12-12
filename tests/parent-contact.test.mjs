@@ -108,7 +108,7 @@ const uiBuild = await build({ entryPoints: [root + 'src/components/ParentContact
     path === 'react' ? `const slot=init=>{const h=globalThis.__contactUI,i=h.cursor++;if(!(i in h.slots))h.slots[i]=init();return h.slots[i]};export const useState=init=>{const s=slot(()=>({value:typeof init==='function'?init():init}));return[s.value,next=>{const v=typeof next==='function'?next(s.value):next;if(!Object.is(v,s.value)){s.value=v;globalThis.__contactUI.dirty=true}}]},useEffect=(fn,deps)=>{const s=slot(()=>({}));if(!s.deps||deps.some((v,i)=>!Object.is(v,s.deps[i])))globalThis.__contactUI.effects.push(fn);s.deps=deps};` :
     path === 'react/jsx-runtime' ? 'export const jsx=(type,props)=>({type,props}),jsxs=jsx,Fragment="fragment";' :
     path === 'convex/react' ? `export const useQuery=(ref,args)=>{const h=globalThis.__contactUI;h.queries.push([ref,args]);return args==='skip'?undefined:h.contact},useMutation=ref=>async args=>{const h=globalThis.__contactUI;h.calls.push([ref,args]);return h.reply(ref,args)};` :
-    path === 'lucide-react' ? 'export const Mail="mail-icon",Copy="copy-icon",Check="check-icon";' :
+    path === 'lucide-react' ? 'export const Mail="mail-icon",Copy="copy-icon",Check="check-icon",Phone="phone-icon";' :
     path.endsWith('/api') ? 'export const api=new Proxy({},{get:(_,a)=>new Proxy({},{get:(_,b)=>a+"."+b})});' :
     path.includes('AppContext') ? 'export const useApp=()=>globalThis.__contactUI.app;' : 'export const Card="card";'
   }))

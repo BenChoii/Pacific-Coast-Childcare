@@ -1,5 +1,5 @@
 import { query, mutation } from './_generated/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { resolveFacilityId, requireStaff, requireRecord, childBelongsToParent } from './lib'
@@ -9,11 +9,11 @@ import { boundedLimit, cleanText, displayTime, facilityChildren } from './workfl
 
 async function access(ctx: any, conversationId: Id<'conversations'>) {
   const fid = await resolveFacilityId(ctx)
-  if (!fid) throw new Error('Daycare access required.')
+  if (!fid) throw new ConvexError('Daycare access required.')
   const uid = await getAuthUserId(ctx), user = uid ? await ctx.db.get(uid) : null
   if (!uid) await requireStaff(ctx) // only the deliberately interactive demo
   const conversation = await requireRecord(ctx, conversationId, fid)
-  if (user?.role === 'parent' && conversation.parentUserId !== uid) throw new Error('Not your family conversation.')
+  if (user?.role === 'parent' && conversation.parentUserId !== uid) throw new ConvexError('Not your family conversation.')
   return { fid, uid, user, conversation }
 }
 export const list = query({
@@ -84,7 +84,7 @@ export const startWithParent = mutation({
     const { facilityId: fid } = await requireStaff(ctx)
     const parent = await ctx.db.get(parentUserId)
     const kids = await facilityChildren(ctx, fid)
-    if (!parent || parent.facilityId !== fid || parent.role !== 'parent' || parent.accessStatus === 'suspended' || !kids.some(k => !k.archivedAt && childBelongsToParent(k, parentUserId))) throw new Error('An active linked parent is required.')
+    if (!parent || parent.facilityId !== fid || parent.role !== 'parent' || parent.accessStatus === 'suspended' || !kids.some(k => !k.archivedAt && childBelongsToParent(k, parentUserId))) throw new ConvexError('An active linked parent is required.')
     const existing = await ctx.db.query('conversations').withIndex('by_facility', q => q.eq('facilityId', fid)).collect()
     const match = existing.find(c => c.parentUserId === parentUserId)
     if (match) return match._id

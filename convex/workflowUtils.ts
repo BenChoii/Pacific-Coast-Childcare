@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values'
 import type {Doc} from './_generated/dataModel'
 import { childBelongsToParent } from './lib'
 
@@ -19,16 +20,16 @@ export function validDate(date: string) {
 }
 export function checkedDate(value?: string, facility?: any) {
   const date = value || localDate(Date.now(), facility)
-  if (!validDate(date)) throw new Error('Choose a valid calendar date.')
+  if (!validDate(date)) throw new ConvexError('Choose a valid calendar date.')
   return date
 }
 export function boundedLimit(value: number | undefined, fallback = 100, maximum = 500) {
-  if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > maximum)) throw new Error(`Choose a limit between 1 and ${maximum}.`)
+  if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > maximum)) throw new ConvexError(`Choose a limit between 1 and ${maximum}.`)
   return value ?? fallback
 }
 export function cleanText(value: string, label: string, max = 1000, required = false) {
   const text = value.trim()
-  if ((required && !text) || text.length > max) throw new Error(`${label}${required ? ' is required and' : ''} must be at most ${max} characters.`)
+  if ((required && !text) || text.length > max) throw new ConvexError(`${label}${required ? ' is required and' : ''} must be at most ${max} characters.`)
   return text
 }
 export async function facilityChildren(ctx: any, facilityId: any):Promise<Doc<'children'>[]> {
@@ -39,7 +40,7 @@ export function visibleChildren(kids: any[], user: any, uid: any) {
 }
 export async function authorizedChild(ctx: any, childId: any, facilityId: any, user?: any, uid?: any) {
   const child = await ctx.db.get(childId)
-  if (!child || child.archivedAt || child.facilityId !== facilityId || (user?.role === 'parent' && !childBelongsToParent(child, uid))) throw new Error('Active child not found.')
+  if (!child || child.archivedAt || child.facilityId !== facilityId || (user?.role === 'parent' && !childBelongsToParent(child, uid))) throw new ConvexError('Active child not found.')
   return child
 }
 export function relativeTime(createdAt: number, now = Date.now()) {
@@ -54,7 +55,7 @@ export function relativeTime(createdAt: number, now = Date.now()) {
 // UTC bounds for a facility-local date, including 23/25-hour DST days. This
 // keeps legacy timestamped records filterable without inventing a UTC day.
 export function dateWindow(date: string, facility?: any) {
-  if (!validDate(date)) throw new Error('Choose a valid calendar date.')
+  if (!validDate(date)) throw new ConvexError('Choose a valid calendar date.')
   const center = Date.parse(`${date}T12:00:00Z`)
   let low = center - 48 * 3600000, high = center + 48 * 3600000
   while (high - low > 1) { const mid = Math.floor((low + high) / 2); if (localDate(mid, facility) < date) low = mid; else high = mid }

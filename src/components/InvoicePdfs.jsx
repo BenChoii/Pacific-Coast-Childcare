@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { FileText, Upload, Download, Eye, Trash2, CheckCircle2, Clock, Loader2, X, Receipt } from 'lucide-react'
@@ -11,7 +12,6 @@ const day = iso => iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-CA'
 const stamp = at => new Date(at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })
 const size = bytes => bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`
 const monthTitle = () => `${new Date().toLocaleDateString('en-CA', { month: 'long', year: 'numeric' })} invoice`
-const errorText = (error, fallback) => typeof error?.data === 'string' ? error.data : (error?.message && !/Server Error|Uncaught/.test(error.message) ? error.message : fallback)
 
 function StatusPill({ status }) {
   return status === 'paid'

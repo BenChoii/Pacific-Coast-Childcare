@@ -12,7 +12,7 @@ const result = await build({ entryPoints: ['convex/notifications.ts'], bundle: t
     auth: 'export const getAuthUserId=async ctx=>ctx.uid;',
     server: 'export const query=x=>x,mutation=x=>x,internalQuery=x=>x,internalMutation=x=>x;',
     api: 'export const internal={ownerEmail:{deliver:"deliver"}};',
-    values: 'export const v = new Proxy({}, {get:()=>()=>({})});',
+    values: 'export class ConvexError extends Error { constructor(data) { super(data); this.data=data } } export const v = new Proxy({}, {get:()=>()=>({})});',
     lib: 'let token=0;export const randomToken=()=>String(++token);export const requireFacility=async ctx=>ctx.membership;',
   })[path] }))
 } }] })

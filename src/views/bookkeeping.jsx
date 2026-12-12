@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useRef, useState } from 'react'
 import { useQuery, useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
@@ -68,20 +69,20 @@ export function BookkeepingStudio() {
         added++
       }
       pushToast(`${files.length} document${files.length > 1 ? 's' : ''} added — tap to categorize 📄`, { emoji: '📄', tone: 'brand' })
-    } catch (e) { setError(`${added ? `${added} document(s) were added. ` : ''}${e.message || 'Upload failed. Please try again.'}`) }
+    } catch (e) { setError(`${added ? `${added} document(s) were added. ` : ''}${errorText(e, 'Upload failed. Please try again.')}`) }
     finally { setBusy(false); if (fileInput.current) fileInput.current.value = '' }
   }
 
   const performSave = async (status) => {
     setSaving(true); setError('')
     try { await save(edit, update, status); setEdit(null); pushToast(status === 'filed' ? 'Filed ✅' : 'Saved', { emoji: '✅', tone: 'mint' }) }
-    catch (e) { setError(e.message || 'Could not save. Your changes are still here.') }
+    catch (e) { setError(errorText(e, 'Could not save. Your changes are still here.')) }
     finally { setSaving(false) }
   }
   const download = async (doc) => {
     setError('')
     try { await downloadPrivate(doc.storageId, doc.fileName || 'document') }
-    catch (e) { setError(e.message || 'Could not download this document.') }
+    catch (e) { setError(errorText(e, 'Could not download this document.')) }
   }
 
   const exportCsv = () => {
@@ -210,7 +211,7 @@ export function BookkeepingStudio() {
             </div>
             <Field label="Notes"><input className="input" value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} placeholder="Optional" /></Field>
             <div className="flex gap-2 pt-1">
-              <button className="btn-ghost px-3 py-2 text-coral-500" disabled={saving || !!edit.archivedAt} aria-label="Archive document" onClick={async () => { if (!confirm('Archive this bookkeeping document? The record and original file will be preserved.')) return; setSaving(true); setError(''); try { await remove({ id: edit.id }); setEdit(null) } catch (e) { setError(e.message || 'Could not archive this document.') } finally { setSaving(false) } }}><Trash2 size={15} /> Archive</button>
+              <button className="btn-ghost px-3 py-2 text-coral-500" disabled={saving || !!edit.archivedAt} aria-label="Archive document" onClick={async () => { if (!confirm('Archive this bookkeeping document? The record and original file will be preserved.')) return; setSaving(true); setError(''); try { await remove({ id: edit.id }); setEdit(null) } catch (e) { setError(errorText(e, 'Could not archive this document.')) } finally { setSaving(false) } }}><Trash2 size={15} /> Archive</button>
               <button className="btn-ghost flex-1 py-2" disabled={saving} onClick={() => performSave('unreviewed')}>Save</button>
               <button className="btn-primary flex-1 py-2" disabled={saving} onClick={() => performSave('filed')}><CheckCircle2 size={15} /> File it</button>
             </div>

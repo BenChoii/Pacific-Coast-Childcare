@@ -1,97 +1,84 @@
 import { action, internalQuery } from './_generated/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { api, internal } from './_generated/api'
 import { requireFacility } from './lib'
 import { assertOwnedUpload } from './files'
 import { openPrivateBlob } from './fileEncryption'
 
-// Free OpenRouter models, tried in order (availability shifts over time, so we
-// fall through to the next if one is unavailable). Override with OPENROUTER_MODEL.
+// Free OpenRouter models, tried in order (ids checked against /api/v1/models on 2026-12-12).
+// Free availability shifts, so a failed or slow model falls through to the next one.
+// Override the first text choice with OPENROUTER_MODEL.
 const FREE_MODELS = [
   'nvidia/nemotron-3.5-lightning:free',
-  'openrouter/free', // OpenRouter's auto-router across whatever free models are live
-  'meta-llama/llama-3.3-70b-instruct:free',
   'google/gemma-4-31b-it:free',
-  'qwen/qwen3-next-80b-a3b-instruct:free',
-  'openai/gpt-oss-120b:free',
-  'z-ai/glm-4.5-air:free',
+  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'openrouter/free', // OpenRouter's auto-router across whatever free models are live
 ]
+const TEXT_TIMEOUT_MS = 15_000
+const AI_BUSY = 'The AI helper is busy right now. Your notes are unchanged. Try again in a minute, or write the note yourself.'
 
-export async function chat(messages: any[], maxTokens = 220) {
+// One model, one attempt. Resolves to '' on an error, an empty answer or a timeout.
+async function attempt(key: string, body: Record<string, unknown>, timeoutMs: number): Promise<string> {
+  const controller = typeof AbortController === 'function' ? new AbortController() : undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const request = async () => {
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://mitten.care',
+        'X-Title': 'Mitten',
+      },
+      body: JSON.stringify(body),
+      signal: controller?.signal,
+    })
+    const json = await res.json()
+    return res.ok ? String(json?.choices?.[0]?.message?.content || '').trim() : ''
+  }
+  const timeout = new Promise<string>(resolve => { timer = setTimeout(() => { controller?.abort(); resolve('') }, timeoutMs) })
+  try {
+    return await Promise.race([request(), timeout])
+  } catch {
+    return ''
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function chat(messages: any[], maxTokens = 220): Promise<{ configured: boolean; text?: string }> {
   const key = process.env.OPENROUTER_API_KEY
   if (!key) return { configured: false }
-  const models = [process.env.OPENROUTER_MODEL, ...FREE_MODELS].filter(Boolean)
-  let lastErr = ''
+  const models = [...new Set([process.env.OPENROUTER_MODEL, ...FREE_MODELS].filter(Boolean))]
   for (const model of models) {
-    try {
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${key}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://mitten.care',
-          'X-Title': 'Mitten',
-        },
-        body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0.7, reasoning: { enabled: false } }),
-      })
-      const json = await res.json()
-      if (!res.ok) { lastErr = json?.error?.message || `status ${res.status}`; continue }
-      const text = json?.choices?.[0]?.message?.content?.trim()
-      if (text) return { configured: true, text }
-    } catch (e) {
-      lastErr = String(e)
-    }
+    // Longer answers (the lesson plan tool) get proportionally longer to arrive.
+    const text = await attempt(key, { model, messages, max_tokens: maxTokens, temperature: 0.7, reasoning: { enabled: false } }, Math.max(TEXT_TIMEOUT_MS, maxTokens * 40))
+    if (text) return { configured: true, text }
   }
-  return { configured: true, error: lastErr || 'No response' }
+  throw new ConvexError(AI_BUSY)
 }
 
 // ── Paper intake form OCR ───────────────────────────────────────────────────
 // Free vision-capable models, tried in order (same fallback philosophy as chat).
 const VISION_MODELS = [
-  'qwen/qwen2.5-vl-72b-instruct:free',
-  'google/gemma-3-27b-it:free',
-  'meta-llama/llama-3.2-11b-vision-instruct:free',
+  'google/gemma-4-31b-it:free',
+  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
   'openrouter/free',
 ]
+const VISION_TIMEOUT_MS = 30_000
 
-async function visionChat(imageUrl: string, prompt: string, maxTokens = 600) {
+async function visionChat(imageUrl: string, prompt: string, maxTokens = 600): Promise<{ configured: boolean; text?: string; error?: string }> {
   const key = process.env.OPENROUTER_API_KEY
   if (!key) return { configured: false }
-  let lastErr = ''
+  const messages = [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: imageUrl } }] }]
   for (const model of VISION_MODELS) {
-    try {
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${key}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://mitten.care',
-          'X-Title': 'Mitten',
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: prompt },
-                { type: 'image_url', image_url: { url: imageUrl } },
-              ],
-            },
-          ],
-          max_tokens: maxTokens,
-          temperature: 0.1,
-        }),
-      })
-      const json = await res.json()
-      if (!res.ok) { lastErr = json?.error?.message || `status ${res.status}`; continue }
-      const text = json?.choices?.[0]?.message?.content?.trim()
-      if (text) return { configured: true, text }
-    } catch (e) {
-      lastErr = String(e)
-    }
+    const text = await attempt(key, { model, messages, max_tokens: maxTokens, temperature: 0.1, reasoning: { enabled: false } }, VISION_TIMEOUT_MS)
+    if (text) return { configured: true, text }
   }
-  return { configured: true, error: lastErr || 'No response' }
+  return { configured: true, error: 'No response' }
 }
 
 // Read a photographed paper intake form → structured enrolment fields.
@@ -146,7 +133,7 @@ export const draftNote = action({
     await ctx.runQuery(internal.users.actionMembership, { staffOnly: true })
     const first = (childName || 'the child').split(' ')[0]
     if(!keywords?.trim())return {configured:true,error:'Add the actual facts or observations before asking for a draft.'}
-    if(keywords.length>5000||childName.length>200||kind.length>50)throw new Error('Please shorten the notes.')
+    if(keywords.length>5000||childName.length>200||kind.length>50)throw new ConvexError('Please shorten the notes.')
     return await chat([
       {
         role: 'system',
@@ -166,10 +153,10 @@ export const dailyRecap = action({
   args: {childId:v.optional(v.id('children')),date:v.optional(v.string()),childName:v.optional(v.string()),activities:v.optional(v.string())},
   handler: async (ctx, {childId,date}):Promise<any> => {
     await ctx.runQuery(internal.users.actionMembership, {})
-    if(!childId)throw new Error('Select the child and date for this summary.')
+    if(!childId)throw new ConvexError('Select the child and date for this summary.')
     const kids=await ctx.runQuery(api.children.list,{date})
     const child=kids.find((c:any)=>c.id===childId)
-    if(!child)throw new Error('Child not available.')
+    if(!child)throw new ConvexError('Child not available.')
     const records=await ctx.runQuery(api.activities.list,{childId,date,limit:100})
     const activities=records.map((entry:any)=>`${entry.time} · ${entry.title}: ${entry.detail}`).join('\n').slice(0,16000)
     const first=child.first
@@ -190,4 +177,4 @@ export const dailyRecap = action({
   },
 })
 
-export const authorizeIntake=internalQuery({args:{storageId:v.id('_storage')},handler:async(ctx,{storageId})=>{const {facilityId,userId,user}=await requireFacility(ctx);if(!['admin','staff'].includes(user.role||''))throw new Error('Educator access required.');await assertOwnedUpload(ctx,storageId,facilityId,userId,['intake']);return true}})
+export const authorizeIntake=internalQuery({args:{storageId:v.id('_storage')},handler:async(ctx,{storageId})=>{const {facilityId,userId,user}=await requireFacility(ctx);if(!['admin','staff'].includes(user.role||''))throw new ConvexError('Educator access required.');await assertOwnedUpload(ctx,storageId,facilityId,userId,['intake']);return true}})

@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors.js'
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useMutation } from 'convex/react'
@@ -8,7 +9,7 @@ import ClassSchedulePanel from '../components/ClassSchedulePanel.jsx'
 import { AnnouncementBanner } from '../components/Announcements.jsx'
 import {
   Users, Moon, UserX, Scale, QrCode, LogIn, LogOut, Smile, Apple, BookOpen,
-  Camera, MessageCircle, Plus, Check, Sparkles, ClipboardList, Clock, Utensils, Bandage, CalendarDays, Loader2,
+  Camera, MessageCircle, Plus, Check, Sparkles, ClipboardList, Clock, Utensils, Bandage, CalendarDays, Loader2, Trash2,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext.jsx'
 import { StatCard, Card, SectionHeader, Pill, Avatar, ListSkeleton, HomeSkeleton, Skeleton, YarnConfetti } from '../components/ui.jsx'
@@ -338,7 +339,13 @@ export function Attendance() {
 
 /* ---------------- Log Activity ---------------- */
 export function LogActivity() {
-  const { roster, childrenList, addActivity, pushToast, viewer, draftNote, facility } = useApp()
+  const { roster, childrenList, addActivity, pushToast, viewer, draftNote, facility, timeline } = useApp()
+  const removeActivity = useMutation(api.activities.remove)
+  const erase = async entry => {
+    if (!window.confirm(`Delete “${entry.title}”? Families will no longer see it.`)) return
+    try { await removeActivity({ id: entry.id }); pushToast('Entry deleted', { emoji: '🗑️' }) }
+    catch (e) { setError(errorText(e, 'That entry could not be deleted. Please try again.')) }
+  }
   const by = viewer?.name || 'Educator'
   const kids = childrenList.filter((c) => {
     const row = roster.find((r) => r.childId === c.id) || (childrenList.filter((other) => other.name === c.name).length === 1 ? roster.find((r) => r.name === c.name) : null)
@@ -351,6 +358,7 @@ export function LogActivity() {
   const [detail, setDetail] = useState('')
   const [amount, setAmount] = useState(quickMeals[0])
   const [aiBusy, setAiBusy] = useState(false)
+  const [beforeAI, setBeforeAI] = useState(null) // the educator's own words, so a draft can be undone
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [duration, setDuration] = useState('')
@@ -361,11 +369,11 @@ export function LogActivity() {
     setAiBusy(true); setError('')
     try {
       const r = await draftNote({ childName: child, kind: type, keywords: detail })
-      if (r?.text) setDetail(r.text)
+      if (r?.text) { setBeforeAI(detail); setDetail(r.text) }
       else if (r?.configured === false) pushToast('AI isn’t connected yet.', { emoji: '✨', tone: 'coral' })
       else pushToast('Couldn’t draft right now — try again.', { emoji: '✨', tone: 'coral' })
-    } catch {
-      pushToast('AI draft failed — try again.', { emoji: '✨', tone: 'coral' })
+    } catch (e) {
+      setError(errorText(e, 'The draft could not be written right now. Your notes are unchanged.'))
     } finally { setAiBusy(false) }
   }
 
@@ -392,7 +400,7 @@ export function LogActivity() {
         by,
       })
       pushToast(`${meta.label} saved to ${child.split(' ')[0]}'s family log`, { emoji: meta.emoji, tone: 'mint' })
-      setDetail(''); setDuration('')
+      setDetail(''); setDuration(''); setBeforeAI(null)
     } catch {
       setError('The update could not be saved. Your entry is still here. Try again.');
       pushToast('The update could not be saved. Please try again.', { emoji: '📝', tone: 'coral' })
@@ -472,13 +480,14 @@ export function LogActivity() {
         <div>
           <div className="mb-2 flex items-center justify-between">
             <Label>Add a note (optional)</Label>
+            {beforeAI !== null && <button type="button" className="ml-auto mr-2 text-xs font-bold text-brand-700" onClick={() => { setDetail(beforeAI); setBeforeAI(null) }}>Undo AI draft</button>}
             <button
               type="button"
               onClick={draftWithAI}
               disabled={aiBusy || saving || !detail.trim() || !selectedChild}
               className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-brand-500 to-grape-500 px-3 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:-translate-y-0.5 disabled:opacity-60"
             >
-              {aiBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} Draft with AI
+              {aiBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} {aiBusy ? 'Writing…' : 'Draft with AI'}
             </button>
           </div>
           <textarea
@@ -495,6 +504,14 @@ export function LogActivity() {
         </button>
         </fieldset>
       </Card>
+      {!!timeline?.length && <Card>
+        <h3 className="text-xl">Logged today</h3>
+        <p className="text-sm text-slate-500">Made a mistake? Delete the entry and log it again.</p>
+        <ul className="mt-2 divide-y divide-line">{timeline.slice(0, 20).map(entry => <li key={entry.id} className="flex items-start gap-3 py-3">
+          <span className="min-w-0 flex-1"><strong className="block text-sm">{entry.title}</strong><span className="block break-words text-sm text-slate-500">{entry.time} · {entry.detail}{entry.amount ? ` · ${entry.amount}` : ''}</span></span>
+          <button type="button" aria-label={`Delete ${entry.title}`} onClick={() => erase(entry)} className="btn-ghost !min-h-10 !px-3 text-coral-600"><Trash2 size={16} /></button>
+        </li>)}</ul>
+      </Card>}
     </div>
   )
 }

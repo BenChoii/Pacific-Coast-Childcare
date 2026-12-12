@@ -79,8 +79,8 @@ export const parentContact = query({
     const { facility, facilityId, user, userId } = await requireFacility(ctx)
     if (user.role === 'parent') {
       const children = await ctx.db.query('children').withIndex('by_facility', q => q.eq('facilityId', facilityId)).collect()
-      if (!children.some(child => !child.archivedAt && childBelongsToParent(child, userId))) throw new Error('An active child enrolment is required.')
-    } else if (user.role !== 'admin') throw new Error('Families and directors only.')
+      if (!children.some(child => !child.archivedAt && childBelongsToParent(child, userId))) throw new ConvexError('An active child enrolment is required.')
+    } else if (user.role !== 'admin') throw new ConvexError('Families and directors only.')
     const ownerRecord = facility.ownerUserId ? await ctx.db.get(facility.ownerUserId) : null
     const owner = ownerRecord?.facilityId === facilityId && ownerRecord.role === 'admin' && ownerRecord.accessStatus !== 'suspended' ? ownerRecord : null
     const ownerEmail = owner?.email?.trim() || ''
@@ -105,11 +105,11 @@ export const setParentContact = mutation({
     const { facilityId, userId } = await requireAdmin(ctx)
     const email = args.email?.trim() || ''
     const name = args.name?.trim().replace(/\s+/g, ' ') || ''
-    if (email && !contactEmailIsValid(email)) throw new Error('Enter a valid parent contact email address.')
+    if (email && !contactEmailIsValid(email)) throw new ConvexError('Enter a valid parent contact email address.')
     if (email && (await parentAccountEmails(ctx, facilityId)).has(email.toLowerCase())) {
       throw new ConvexError('Use a daycare email address. This address belongs to a parent account in this daycare.')
     }
-    if (name.length > 120) throw new Error('Use a contact name of up to 120 characters.')
+    if (name.length > 120) throw new ConvexError('Use a contact name of up to 120 characters.')
     await ctx.db.patch(facilityId, { parentContactEmail: email || undefined, parentContactName: name || undefined })
     await recordOwnerEvent(ctx, { facilityId, actorId: userId, type: 'parent_contact_updated', summary: 'The parent email contact was updated.' })
     return { ok: true }
@@ -156,9 +156,9 @@ export const updateBillingProfile = mutation({
   },
   handler: async (ctx, args) => {
     const { user, facilityId } = await requireFacility(ctx)
-    if (user.role !== 'admin') throw new Error('Directors only.')
-    for(const [key,value] of Object.entries(args)){if(typeof value==='string'&&value.length>(key==='invoiceFooter'?2000:300))throw new Error('Please shorten the billing profile details.')}
-    for(const email of [args.billingEmail,args.etransferEmail])if(email&& !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email.trim()))throw new Error('Enter a valid billing or e-Transfer email.')
+    if (user.role !== 'admin') throw new ConvexError('Directors only.')
+    for(const [key,value] of Object.entries(args)){if(typeof value==='string'&&value.length>(key==='invoiceFooter'?2000:300))throw new ConvexError('Please shorten the billing profile details.')}
+    for(const email of [args.billingEmail,args.etransferEmail])if(email&& !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email.trim()))throw new ConvexError('Enter a valid billing or e-Transfer email.')
     const patch: any = {}
     for (const k of ['address', 'phone', 'billingEmail', 'etransferEmail', 'gstNumber', 'invoiceFooter', 'autoInvoice'] as const) {
       if (args[k] !== undefined) patch[k] = args[k]
@@ -172,7 +172,7 @@ export const setLogo = mutation({
   args: { storageId: v.id('_storage') },
   handler: async (ctx, { storageId }) => {
     const { user, userId, facility, facilityId } = await requireFacility(ctx)
-    if (user.role !== 'admin') throw new Error('Directors only.')
+    if (user.role !== 'admin') throw new ConvexError('Directors only.')
     if(storageId!==facility.logoId)await assertOwnedUpload(ctx,storageId,facilityId,userId,['avatar'])
     await ctx.db.patch(facilityId, { logoId: storageId })
   },
@@ -206,14 +206,14 @@ export const createForCurrentUser = mutation({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     const uid = await getAuthUserId(ctx)
-    if (!uid) throw new Error('Sign in first')
+    if (!uid) throw new ConvexError('Sign in first')
     const user = await ctx.db.get(uid)
-    if (user?.accessStatus === 'suspended') throw new Error('Contact your daycare owner to restore access.')
+    if (user?.accessStatus === 'suspended') throw new ConvexError('Contact your daycare owner to restore access.')
     if (user?.facilityId) {
       const existing = await ctx.db.get(user.facilityId)
       return { id: user.facilityId, slug: existing?.slug }
     }
-    if (!name.trim() || name.trim().length > 160) throw new Error('Enter a daycare name of up to 160 characters.')
+    if (!name.trim() || name.trim().length > 160) throw new ConvexError('Enter a daycare name of up to 160 characters.')
     // Unique slug.
     let base = slugify(name.trim())
     let slug = base
@@ -251,15 +251,15 @@ export const generateInvite = mutation({
   args: { role: v.string(), label: v.optional(v.string()), childId: v.optional(v.id('children')), email: v.optional(v.string()), educatorId: v.optional(v.id('educators')) },
   handler: async (ctx, { role, label, childId, email, educatorId }) => {
     const { facilityId,userId,facility } = await requireAdmin(ctx)
-    if (!['parent', 'staff', 'admin'].includes(role)) throw new Error('Bad role')
+    if (!['parent', 'staff', 'admin'].includes(role)) throw new ConvexError('Bad role')
     if (childId) {
       const child = await ctx.db.get(childId)
-      if (!child || child.facilityId !== facilityId || child.archivedAt) throw new Error('Active child not found')
+      if (!child || child.facilityId !== facilityId || child.archivedAt) throw new ConvexError('Active child not found')
     }
-    if (role === 'parent' && !childId) throw new Error('Choose the child this parent is joining for.')
-    if (educatorId) { const educator = await ctx.db.get(educatorId); if (!educator || educator.facilityId !== facilityId) throw new Error('Educator not found.') }
+    if (role === 'parent' && !childId) throw new ConvexError('Choose the child this parent is joining for.')
+    if (educatorId) { const educator = await ctx.db.get(educatorId); if (!educator || educator.facilityId !== facilityId) throw new ConvexError('Educator not found.') }
     const normalizedEmail = email?.trim().toLowerCase()
-    if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error('Enter a valid invitation email.')
+    if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new ConvexError('Enter a valid invitation email.')
     const token = randomToken()
     const inviteId = await ctx.db.insert('invites', {
       facilityId,
@@ -306,28 +306,28 @@ export const joinViaToken = mutation({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
     const uid = await getAuthUserId(ctx)
-    if (!uid) throw new Error('Sign in first')
+    if (!uid) throw new ConvexError('Sign in first')
     const inv = await ctx.db.query('invites').withIndex('by_token', (q) => q.eq('token', token)).first()
-    if (!inv || (!inv.used && inv.role !== 'parent' && !inv.expiresAt) || (inv.expiresAt && inv.expiresAt <= Date.now())) throw new Error('This invite link is no longer valid.')
+    if (!inv || (!inv.used && inv.role !== 'parent' && !inv.expiresAt) || (inv.expiresAt && inv.expiresAt <= Date.now())) throw new ConvexError('This invite link is no longer valid.')
     const user = await ctx.db.get(uid)
-    if (!user || user.accessStatus === 'suspended') throw new Error('Contact your daycare owner to restore access.')
-    if (inv.role === 'parent' && !inv.childId) throw new Error('Ask the owner for an invitation linked to your child.')
-    if (inv.email && user.email?.trim().toLowerCase() !== inv.email.trim().toLowerCase()) throw new Error('Sign in using the email this invitation was addressed to.')
-    if (user.facilityId && user.facilityId !== inv.facilityId) throw new Error('This account already belongs to another daycare.')
+    if (!user || user.accessStatus === 'suspended') throw new ConvexError('Contact your daycare owner to restore access.')
+    if (inv.role === 'parent' && !inv.childId) throw new ConvexError('Ask the owner for an invitation linked to your child.')
+    if (inv.email && user.email?.trim().toLowerCase() !== inv.email.trim().toLowerCase()) throw new ConvexError('Sign in using the email this invitation was addressed to.')
+    if (user.facilityId && user.facilityId !== inv.facilityId) throw new ConvexError('This account already belongs to another daycare.')
     if (inv.used) {
       const child = inv.childId ? await ctx.db.get(inv.childId) : null
       if (user.facilityId === inv.facilityId && (inv.usedBy === uid || (child && !child.archivedAt && childBelongsToParent(child, uid)))) {
         const facility = await ctx.db.get(inv.facilityId)
         return { ok: true, slug: facility?.slug, role: user.role }
       }
-      throw new Error('This invite link is no longer valid.')
+      throw new ConvexError('This invite link is no longer valid.')
     }
     if (inv.childId) {
       const child = await ctx.db.get(inv.childId)
-      if (!child || child.archivedAt || child.facilityId !== inv.facilityId) throw new Error('Ask the owner for a new invitation for your child.')
+      if (!child || child.archivedAt || child.facilityId !== inv.facilityId) throw new ConvexError('Ask the owner for a new invitation for your child.')
     }
     // Existing members cannot use a shared token to change their own role.
-    if (user.facilityId && user.role !== inv.role) throw new Error('Ask the owner to manage your existing membership.')
+    if (user.facilityId && user.role !== inv.role) throw new ConvexError('Ask the owner to manage your existing membership.')
     if (inv.role !== 'staff' && user.facilityId === inv.facilityId && (!inv.childId || childBelongsToParent(await ctx.db.get(inv.childId), uid))) {
       await ctx.db.patch(inv._id, { used: true, usedBy: uid })
       await ctx.db.patch(uid, { joinedViaInviteId: inv._id })
@@ -342,22 +342,22 @@ export const joinViaToken = mutation({
     if (inv.role === 'staff') {
       const existing = await ctx.db.query('educators').withIndex('by_facility', q => q.eq('facilityId', fid)).collect()
       const accountEducators = existing.filter(e => e.userId === uid)
-      if (accountEducators.length > 1) throw new Error('This account has duplicate educator records. Ask the owner to repair the records.')
+      if (accountEducators.length > 1) throw new ConvexError('This account has duplicate educator records. Ask the owner to repair the records.')
       let educator: Doc<'educators'> | undefined = accountEducators[0]
       if (inv.educatorId) {
         const linked = await ctx.db.get(inv.educatorId)
-        if (!linked || linked.facilityId !== fid || (linked.userId && linked.userId !== uid)) throw new Error('Ask the owner to repair this educator invitation.')
-        if (educator && educator._id !== linked._id) throw new Error('This account already has a different educator record. Ask the owner to link the records.')
+        if (!linked || linked.facilityId !== fid || (linked.userId && linked.userId !== uid)) throw new ConvexError('Ask the owner to repair this educator invitation.')
+        if (educator && educator._id !== linked._id) throw new ConvexError('This account already has a different educator record. Ask the owner to link the records.')
         educator = linked
       }
       if (!educator) {
         const profiles = await ctx.db.query('employeeProfiles').withIndex('by_facility', q => q.eq('facilityId', fid)).collect()
         const matches = profiles.filter(p => p.educatorId && p.personalEmail?.trim().toLowerCase() === user.email?.trim().toLowerCase())
         const ids = [...new Set(matches.map(p => p.educatorId))]
-        if (ids.length > 1) throw new Error('Several HR records match this email. Ask the owner to link the correct record.')
+        if (ids.length > 1) throw new ConvexError('Several HR records match this email. Ask the owner to link the correct record.')
         if (ids.length === 1) {
           educator = existing.find(e => e._id === ids[0] && (!e.userId || e.userId === uid))
-          if (!educator) throw new Error('The matching employee record is linked to another account. Ask the owner to repair it.')
+          if (!educator) throw new ConvexError('The matching employee record is linked to another account. Ask the owner to repair it.')
         }
       }
       if (educator) await ctx.db.patch(educator._id, { userId: uid })

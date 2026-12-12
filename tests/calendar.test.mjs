@@ -10,7 +10,7 @@ import path from 'node:path'
 async function handlers(filename) {
   const modules = {
     server: 'export const query=x=>x; export const mutation=x=>x; export const internalMutation=x=>x; export const internalQuery=x=>x; export const action=x=>x;',
-    values: 'const value=(...a)=>({}); export const v=new Proxy({}, {get:()=>value});',
+    values: 'export class ConvexError extends Error { constructor(data) { super(data); this.data=data } } const value=(...a)=>({}); export const v=new Proxy({}, {get:()=>value});',
     auth: 'export const getAuthUserId=async ctx=>ctx.uid;',
     notifications: 'export const recordOwnerEvent=async(ctx,event)=>{ctx.events.push(event)};',
     familyNotifications: 'export const queuePlanNotifications=async()=>({queued:0,skipped:0});',

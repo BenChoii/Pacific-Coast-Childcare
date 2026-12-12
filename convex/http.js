@@ -56,7 +56,7 @@ http.route({
         },
       ],
       days <= 2 ? 700 : 1100,
-    )
+    ).catch(() => ({ configured: true })) // every model failed: answer 502 below
 
     if (!res.configured) {
       return new Response(JSON.stringify({ error: 'AI is not configured yet — try again soon.' }), { status: 503, headers: CORS })

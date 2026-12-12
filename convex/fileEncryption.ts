@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values'
 // A Convex storage ID can be used to construct a public storage URL. Private
 // objects therefore contain ciphertext, even when a previously authorized user
 // retained the ID. Only the authenticated HTTP service decrypts their contents.
@@ -17,7 +18,7 @@ export async function materializePrivateBlob(blob: Blob): Promise<Blob> {
 
 async function key() {
   const encoded=process.env.PRIVATE_FILES_KEY
-  if(!encoded) throw new Error('Private uploads are temporarily unavailable. Contact Mitten support.')
+  if(!encoded) throw new ConvexError('Private uploads are temporarily unavailable. Contact Mitten support.')
   let bytes:Uint8Array
   try {bytes=Uint8Array.from(atob(encoded.trim()),c=>c.charCodeAt(0))} catch {throw new Error('Private file encryption is not configured.')}
   if(bytes.length!==32)throw new Error('Private file encryption is not configured.')

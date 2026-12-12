@@ -128,12 +128,12 @@ export default function Announcements() {
 
 // Dashboard nudge for families and educators: newest unread announcement only.
 export function AnnouncementBanner() {
-  const { announcements, setView } = useApp()
+  const { announcements, openAnnouncements } = useApp()
   const latest = announcements?.items?.find(item => item.isNew)
   if (!latest) return null
   return <Card className="border-brand-100 bg-brand-50/40">
     <h3 className="flex items-center gap-2 text-lg"><Megaphone size={18}/>{latest.title}</h3>
     <p className="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm text-slate-700">{latest.body}</p>
-    <button className="btn-ghost mt-3" onClick={() => setView('messages')}>{announcements.unread > 1 ? `See all ${announcements.unread} new announcements` : 'Open announcements'}</button>
+    <button className="btn-ghost mt-3" onClick={openAnnouncements}>{announcements.unread > 1 ? `See all ${announcements.unread} new announcements` : 'Open announcements'}</button>
   </Card>
 }

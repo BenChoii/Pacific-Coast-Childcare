@@ -1,6 +1,6 @@
 import { internalAction, internalMutation, query, mutation } from './_generated/server'
 import { internal } from './_generated/api'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { childBelongsToParent, randomToken, requireAdmin, resolveFacilityId } from './lib'
 import { recordOwnerEvent } from './notifications'
@@ -72,11 +72,11 @@ export const post = mutation({
     let childIds: any[] | undefined
     if (args.audience === 'selected') {
       childIds = [...new Set(args.childIds || [])]
-      if (!childIds.length) throw new Error('Choose at least one family for this announcement.')
-      if (childIds.length > 100) throw new Error('Choose up to 100 children, or send to all families.')
+      if (!childIds.length) throw new ConvexError('Choose at least one family for this announcement.')
+      if (childIds.length > 100) throw new ConvexError('Choose up to 100 children, or send to all families.')
       for (const childId of childIds) {
         const child: any = await ctx.db.get(childId)
-        if (!child || child.facilityId !== facilityId || child.archivedAt) throw new Error('One of the chosen children is no longer enrolled. Refresh and choose again.')
+        if (!child || child.facilityId !== facilityId || child.archivedAt) throw new ConvexError('One of the chosen children is no longer enrolled. Refresh and choose again.')
       }
     }
     const id = await ctx.db.insert('announcements', { facilityId, title, body, audience: args.audience, ...(childIds ? { childIds } : {}), authorId: userId, authorName: user.name || undefined, emailed: args.email, createdAt })
@@ -89,7 +89,7 @@ export const post = mutation({
       await noticeAnnouncement(ctx, facilityId, members.filter(m => m.role === 'parent' && audienceIncludes(m, announcement, children)).map(m => m._id), title, body)
       if (args.email) {
       const recipients = members.filter(m => m._id !== userId && m.role !== 'admin' && audienceIncludes(m, announcement, children) && emailAddress(m.email))
-      if (recipients.length > MAX_RECIPIENTS) throw new Error('Too many email recipients for one announcement. Contact Mitten support.')
+      if (recipients.length > MAX_RECIPIENTS) throw new ConvexError('Too many email recipients for one announcement. Contact Mitten support.')
       const seenEmails = new Set<string>()
       for (const member of recipients) {
         const email = member.email!.trim().toLowerCase()
@@ -112,7 +112,7 @@ export const remove = mutation({
   handler: async (ctx, { id }) => {
     const { facilityId } = await requireAdmin(ctx)
     const row = await ctx.db.get(id)
-    if (!row || row.facilityId !== facilityId) throw new Error('Announcement not found.')
+    if (!row || row.facilityId !== facilityId) throw new ConvexError('Announcement not found.')
     // Unsent email copies stop at claim time because the announcement is gone.
     await ctx.db.delete(id)
   },
@@ -124,7 +124,7 @@ export const retryFailed = mutation({
   handler: async (ctx, { id }) => {
     const { facilityId } = await requireAdmin(ctx)
     const row = await ctx.db.get(id)
-    if (!row || row.facilityId !== facilityId) throw new Error('Announcement not found.')
+    if (!row || row.facilityId !== facilityId) throw new ConvexError('Announcement not found.')
     const copies = await ctx.db.query('announcementEmails').withIndex('by_announcement', q => q.eq('announcementId', id)).take(MAX_RECIPIENTS)
     let queued = 0
     for (const copy of copies) {

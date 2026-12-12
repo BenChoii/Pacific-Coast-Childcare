@@ -1,5 +1,5 @@
 import { action, internalQuery, internalMutation } from './_generated/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
 import { internal } from './_generated/api'
 import { monthlyCents, requireFacility, FREE_LIMIT } from './lib'
@@ -12,7 +12,7 @@ export const state = internalQuery({
   args: {},
   handler: async (ctx) => {
     const { facilityId, facility, user } = await requireFacility(ctx)
-    if (user.role !== 'admin') throw new Error('Directors only.')
+    if (user.role !== 'admin') throw new ConvexError('Directors only.')
     const kids = await ctx.db
       .query('children')
       .withIndex('by_facility', (q) => q.eq('facilityId', facilityId))
