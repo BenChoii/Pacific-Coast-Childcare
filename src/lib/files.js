@@ -20,8 +20,18 @@ export async function prepareImage(file) {
     const scale = Math.min(1,1600/Math.max(bitmap.width,bitmap.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1,Math.round(bitmap.width*scale)); canvas.height = Math.max(1,Math.round(bitmap.height*scale))
-    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height)
-    const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/webp',0.85))
+    const context = canvas.getContext('2d')
+    context.drawImage(bitmap,0,0,canvas.width,canvas.height)
+    const encode = (type,quality) => new Promise(resolve => canvas.toBlob(resolve,type,quality))
+    let blob = await encode('image/webp',0.85)
+    // Safari cannot encode WebP: it quietly hands back a PNG, several times the size
+    // of the photo, which is too heavy for the upload. Use JPEG there instead.
+    if (!blob || blob.type !== 'image/webp') {
+      context.globalCompositeOperation = 'destination-over'
+      context.fillStyle = '#fff'
+      context.fillRect(0,0,canvas.width,canvas.height)
+      blob = await encode('image/jpeg',0.85)
+    }
     if (!blob) throw new Error('Could not prepare this image.')
     return blob
   } finally { bitmap.close() }
