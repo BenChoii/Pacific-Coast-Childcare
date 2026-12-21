@@ -28,17 +28,23 @@ export async function isPrivateBlob(blob:Blob) {
   const prefix=new Uint8Array(await blob.slice(0,MAGIC.length).arrayBuffer())
   return prefix.length===MAGIC.length && prefix.every((byte,index)=>byte===MAGIC[index])
 }
-export async function sealPrivateBlob(blob:Blob):Promise<Blob> {
-  blob = await materializePrivateBlob(blob)
-  if(await isPrivateBlob(blob))return blob
+// Seals bytes that are already in memory. Convex runs the upload action under a
+// 64 MB ceiling, so this keeps to one working copy (header + file) plus the
+// ciphertext, instead of re-wrapping the file in a Blob and re-reading it at
+// every step. That repeated copying ran photo uploads out of memory.
+export async function sealPrivateBytes(bytes:Uint8Array,mimeType:string):Promise<Blob> {
+  if(bytes.length<1||bytes.length>MAX_STORED_BYTES)throw new Error('Private file exceeds the supported 8 MiB size limit.')
+  if(bytes.length>=MAGIC.length&&MAGIC.every((byte,index)=>bytes[index]===byte))return new Blob([bytes as BlobPart],{type:mimeType})
   const cryptoKey=await key()
-  const mime=blob.type||'application/octet-stream'
-  const header=new TextEncoder().encode(mime+'\n')
-  const bytes=new Uint8Array(await blob.arrayBuffer())
+  const header=new TextEncoder().encode((mimeType||'application/octet-stream')+'\n')
   const plain=new Uint8Array(header.length+bytes.length);plain.set(header);plain.set(bytes,header.length)
   const iv=crypto.getRandomValues(new Uint8Array(IV_LENGTH))
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:MAGIC},cryptoKey,plain)
   return new Blob([MAGIC,iv,encrypted],{type:'application/octet-stream'})
+}
+export async function sealPrivateBlob(blob:Blob):Promise<Blob> {
+  blob = await materializePrivateBlob(blob)
+  return sealPrivateBytes(new Uint8Array(await blob.arrayBuffer()),blob.type)
 }
 export async function openPrivateBlob(blob:Blob,fallbackMime='application/octet-stream'):Promise<Blob> {
   blob = await materializePrivateBlob(blob)

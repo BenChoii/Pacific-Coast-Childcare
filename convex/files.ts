@@ -3,9 +3,18 @@ import { internal } from './_generated/api'
 import { ConvexError, v } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { requireFacility, childBelongsToParent } from './lib'
-import { sealPrivateBlob } from './fileEncryption'
+import { sealPrivateBytes } from './fileEncryption'
 
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+// Decode straight into one array. Uint8Array.from(atob(text), fn) first builds a
+// list holding every byte (roughly eight times the file size), which pushed
+// ordinary photos past the 64 MB limit Convex puts on an action.
+export function decodeBase64(base64: string): Uint8Array {
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
 const publicPurposes = ['photo', 'avatar', 'child-photo', 'child-document', 'bookkeeping', 'intake', 'learning-plan', 'invoice-pdf']
 export function validateFileBytes(bytes: Uint8Array, mimeType: string) {
   if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) throw new ConvexError('Upload a file of up to 8 MiB.')
@@ -74,11 +83,10 @@ export const uploadFile = action({
     if (raw !== undefined) bytes = new Uint8Array(raw)
     else {
       if (!base64 || base64.length > Math.ceil(MAX_UPLOAD_BYTES / 3) * 4 + 4) throw new ConvexError('Upload a file of up to 8 MiB.')
-      try { bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0)) } catch { throw new ConvexError('The file could not be read. Choose it again.') }
+      try { bytes = decodeBase64(base64) } catch { throw new ConvexError('The file could not be read. Choose it again.') }
     }
     validateFileBytes(bytes, mimeType)
-    const original = new Blob([new Uint8Array(bytes).buffer as ArrayBuffer], { type: mimeType })
-    const stored = purpose === 'avatar' ? original : await sealPrivateBlob(original)
+    const stored = purpose === 'avatar' ? new Blob([bytes as BlobPart], { type: mimeType }) : await sealPrivateBytes(bytes, mimeType)
     const storageId = await ctx.storage.store(stored)
     try {
       await ctx.runMutation(internal.files.registerStoredUpload, { storageId, facilityId: membership.facilityId, uploadedBy: membership.userId, purpose, mimeType, size: bytes.byteLength })
