@@ -60,6 +60,14 @@ export const workflowTables = {
     facilityId: v.id('facilities'), storageId: v.id('_storage'), uploadedBy: v.optional(v.id('users')),
     purpose: v.string(), mimeType: v.string(), size: v.number(), createdAt: v.number(), onboardingProfileId: v.optional(v.id('employeeProfiles')),
   }).index('by_storage', ['storageId']).index('by_facility', ['facilityId']),
+  // One row per photo file the shrink migration has handled. The original file is
+  // kept until an operator purges it, or the photo itself is deleted.
+  photoShrinks: defineTable({
+    facilityId: v.id('facilities'), originalId: v.id('_storage'), replacementId: v.optional(v.id('_storage')),
+    originalSize: v.number(), newSize: v.optional(v.number()),
+    status: v.union(v.literal('shrunk'), v.literal('skipped'), v.literal('failed'), v.literal('restored'), v.literal('purged')),
+    note: v.optional(v.string()), createdAt: v.number(), updatedAt: v.number(),
+  }).index('by_original', ['originalId']).index('by_replacement', ['replacementId']).index('by_facility', ['facilityId', 'status']),
   childDocuments: defineTable({
     facilityId: v.id('facilities'), childId: v.id('children'), label: v.string(),
     status: v.union(v.literal('requested'), v.literal('received'), v.literal('reviewed')),
