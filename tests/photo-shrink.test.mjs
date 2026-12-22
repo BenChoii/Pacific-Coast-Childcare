@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const require = createRequire(root + 'package.json')
 const { PNG } = require('pngjs'), jpeg = require('jpeg-js')
 const bundle = await build({
-  stdin: { contents: "export { toJpeg, pngChunks } from './convex/photoShrinkRun'", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { toJpeg, pngChunks, pngOrientation } from './convex/photoShrinkRun'", resolveDir: root, loader: 'ts' },
   bundle: true, write: false, platform: 'node', format: 'esm', logLevel: 'silent',
   banner: { js: `const require = (await import('node:module')).createRequire(${JSON.stringify(root + 'package.json')});` },
   plugins: [{ name: 'mock', setup(b) {
@@ -18,7 +18,7 @@ const bundle = await build({
     b.onLoad({ filter: /.*/, namespace: 'mock' }, ({ path }) => ({ contents: path.endsWith('api') ? 'export const internal = {}' : 'export const internalAction = x => x', loader: 'js' }))
   } }],
 })
-const { toJpeg, pngChunks } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
+const { toJpeg, pngChunks, pngOrientation } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
 
 function png(width, height, pixel) {
   const image = new PNG({ width, height })
@@ -64,4 +64,20 @@ test('refuses absurd dimensions before decoding anything', () => {
   const source = png(2, 2, () => [0, 0, 0, 255])
   source.writeUInt32BE(100000, 16); source.writeUInt32BE(100000, 20)
   assert.throws(() => toJpeg(source), /PNG_TOO_LARGE/)
+})
+
+test('reads the EXIF rotation and leaves rotated pictures alone', () => {
+  const source = png(8, 8, () => [50, 60, 70, 255])
+  const withExif = orientation => {
+    const tiff = Buffer.from([0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0])
+    const body = Buffer.concat([Buffer.from('eXIf'), tiff])
+    const chunk = Buffer.alloc(body.length + 8)
+    chunk.writeUInt32BE(tiff.length, 0); body.copy(chunk, 4); chunk.writeUInt32BE(crc32(body), body.length + 4)
+    return Buffer.concat([source.subarray(0, 33), chunk, source.subarray(33)])
+  }
+  assert.equal(pngOrientation(source), 1)
+  assert.equal(pngOrientation(withExif(1)), 1)
+  assert.equal(pngOrientation(withExif(6)), 6)
+  assert.ok(toJpeg(withExif(1)).data.length > 0)
+  assert.throws(() => toJpeg(withExif(6)), /PNG_ROTATED/)
 })
