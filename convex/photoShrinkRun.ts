@@ -32,6 +32,18 @@ export function pngChunks(png: Buffer) {
   return chunks
 }
 
+// The rotation a PNG's EXIF block asks viewers to apply (1 means none).
+export function pngOrientation(png: Buffer) {
+  const exif = pngChunks(png).find(chunk => chunk.type === 'eXIf')?.data
+  if (!exif || exif.length < 8) return 1
+  const little = exif.toString('latin1', 0, 2) === 'II'
+  const u16 = (at: number) => little ? exif.readUInt16LE(at) : exif.readUInt16BE(at)
+  const ifd = little ? exif.readUInt32LE(4) : exif.readUInt32BE(4)
+  if (ifd + 2 > exif.length) return 1
+  for (let at = ifd + 2, left = u16(ifd); left > 0 && at + 12 <= exif.length; at += 12, left--) if (u16(at) === 0x0112) return u16(at + 8)
+  return 1
+}
+
 // Carries the colour profile across, so wide-gamut photos keep their colours.
 function withProfile(jpg: Buffer, profile: Buffer) {
   const size = 65519, parts = Math.ceil(profile.length / size)
@@ -46,6 +58,8 @@ function withProfile(jpg: Buffer, profile: Buffer) {
 
 export function toJpeg(png: Buffer) {
   if (png.length < 24 || png.readUInt32BE(16) * png.readUInt32BE(20) > MAX_PIXELS) throw new Error('PNG_TOO_LARGE')
+  // The JPEG carries no EXIF, so a picture that relies on it would turn sideways.
+  if (pngOrientation(png) !== 1) throw new Error('PNG_ROTATED')
   const image = PNG.sync.read(png) as { width: number, height: number, data: Buffer }
   const { width, height, data } = image
   const scale = Math.min(1, MAX_SIDE / Math.max(width, height))
@@ -88,7 +102,7 @@ export const run = internalAction({
       const sample = []
       for (const item of found.items) {
         const png = await read(item.storageId)
-        sample.push({ bytes: item.size, width: png.readUInt32BE(16), height: png.readUInt32BE(20), chunks: [...new Set(pngChunks(png).map(c => c.type))] })
+        sample.push({ bytes: item.size, width: png.readUInt32BE(16), height: png.readUInt32BE(20), chunks: [...new Set(pngChunks(png).map(c => c.type))], orientation: pngOrientation(png) })
       }
       return { dryRun: true, photosToShrink: found.total, bytes: found.bytes, sample }
     }
