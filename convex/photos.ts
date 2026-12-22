@@ -6,6 +6,7 @@ import { noticePhoto } from './familyNoticeCore'
 import { resolveFacilityId, requireStaff, requireRecord } from './lib'
 import { checkedDate, localDate, boundedLimit, cleanText, facilityChildren, visibleChildren, relativeTime, dateWindow } from './workflowUtils'
 import { assertOwnedUpload } from './files'
+import { dropKeptOriginal } from './photoShrink'
 
 function sharedWith(photo: any, kids: any[], isParent: boolean, selectedId?: any) {
   if (!isParent && !selectedId) return true
@@ -104,7 +105,11 @@ export const remove = mutation({
     await ctx.db.delete(id)
     if (photo.imageId) {
       const others = await ctx.db.query('photos').withIndex('by_facility', q => q.eq('facilityId', facilityId)).collect()
-      if (!others.some(p => p.imageId === photo.imageId)) await ctx.storage.delete(photo.imageId)
+      if (!others.some(p => p.imageId === photo.imageId)) {
+        await ctx.storage.delete(photo.imageId)
+        // Deleting a photo must also delete the larger copy the shrink migration kept.
+        await dropKeptOriginal(ctx, photo.imageId)
+      }
     }
     await recordOwnerEvent(ctx, { facilityId, actorId: userId || undefined, type: 'photo_removed', summary: 'A classroom photo was removed.' })
     return { ok: true }

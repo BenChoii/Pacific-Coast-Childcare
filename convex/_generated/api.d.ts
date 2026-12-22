@@ -47,6 +47,8 @@ import type * as ownerEmail from "../ownerEmail.js";
 import type * as payments from "../payments.js";
 import type * as payroll from "../payroll.js";
 import type * as pccaImports from "../pccaImports.js";
+import type * as photoShrink from "../photoShrink.js";
+import type * as photoShrinkRun from "../photoShrinkRun.js";
 import type * as photos from "../photos.js";
 import type * as preferences from "../preferences.js";
 import type * as privateFileHttp from "../privateFileHttp.js";
@@ -109,6 +111,8 @@ declare const fullApi: ApiFromModules<{
   payments: typeof payments;
   payroll: typeof payroll;
   pccaImports: typeof pccaImports;
+  photoShrink: typeof photoShrink;
+  photoShrinkRun: typeof photoShrinkRun;
   photos: typeof photos;
   preferences: typeof preferences;
   privateFileHttp: typeof privateFileHttp;
