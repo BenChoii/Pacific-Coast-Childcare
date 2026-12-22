@@ -1,3 +1,4 @@
+import FamilyPhotos from '../components/photos/FamilyPhotos.jsx'
 import { errorText } from '../lib/errors.js'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
@@ -28,7 +29,7 @@ function ActivityList({items}){
 }
 
 export function FamilyToday(){
-  const {facility,viewer,setView,conversations,invoices,dailyRecap,photos}=useApp()
+  const {facility,viewer,setView,conversations,invoices,dailyRecap}=useApp()
   const {kids,child,select}=useSelectedChild()
   const today=dayKey(Date.now(),facility?.timezone)
   const activities=useQuery(api.activities.list,child?{childId:child.id,date:today,limit:100}:'skip')
@@ -60,6 +61,7 @@ export function FamilyToday(){
     <ChildPicker {...{kids,child,select}}/>
     <ChildBirthdayBanner child={child}/>
     <AnnouncementBanner/>
+    <FamilyPhotos key={child.id} child={child}/>
     <ParentScheduleSpotlight child={child} plans={plans} events={events||[]} timeZone={facility?.timezone} onCalendar={()=>setView('calendar')}/>
     <ParentContact compact/>
     <Card className="border-brand-100 bg-brand-50/40"><div className="flex items-center gap-3"><Avatar emoji={child.emoji} gradient={child.color} src={child.imageUrl}/><div className="min-w-0"><h2 className="break-words text-2xl">{child.first} · {inRoom?(child.status==='napping'?'Napping':'Checked in'):'Not currently checked in'}</h2><p className="mt-1 text-sm text-slate-600">{inRoom&&child.checkInTime!=='—'?`Arrived at ${child.checkInTime} · `:''}{child.room||'Class assignment pending'}</p></div></div><p className="mt-4 text-sm text-slate-600">{next?`Next scheduled day: ${next}${next===today?' (today)':''}.`:Array.isArray(child.enrollmentDays)?'No upcoming regular attendance day is selected. Please check with your daycare.':'Your daycare will confirm your regular attendance days.'} Closure dates take priority.</p><button className="btn-ghost mt-3" onClick={()=>setView('calendar')}><CalendarDays size={16}/>View calendar & closures</button></Card>

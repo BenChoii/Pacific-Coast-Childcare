@@ -11,6 +11,7 @@ import { getEntry } from './routes.js'
 import Login from './components/Login.jsx'
 import Shell from './components/Shell.jsx'
 import Toasts from './components/Toasts.jsx'
+import UpdateBanner from './components/UpdateBanner.jsx'
 import BrandLockup from './components/BrandLockup.jsx'
 import CreateFacility from './components/CreateFacility.jsx'
 import NoFacility from './components/NoFacility.jsx'
@@ -233,6 +234,7 @@ export default function App() {
         </motion.div>
       </Shell>
       <Toasts />
+      <UpdateBanner />
     </>
   )
 }

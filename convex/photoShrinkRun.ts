@@ -56,16 +56,13 @@ function withProfile(jpg: Buffer, profile: Buffer) {
   return Buffer.concat([jpg.subarray(0, 2), ...segments, jpg.subarray(2)])
 }
 
-export function toJpeg(png: Buffer) {
-  if (png.length < 24 || png.readUInt32BE(16) * png.readUInt32BE(20) > MAX_PIXELS) throw new Error('PNG_TOO_LARGE')
-  // The JPEG carries no EXIF, so a picture that relies on it would turn sideways.
-  if (pngOrientation(png) !== 1) throw new Error('PNG_ROTATED')
-  const image = PNG.sync.read(png) as { width: number, height: number, data: Buffer }
-  const { width, height, data } = image
-  const scale = Math.min(1, MAX_SIDE / Math.max(width, height))
+type Pixels = { width: number, height: number, data: Uint8Array }
+
+// Area-averaged resize over a white background, so no side is longer than maxSide.
+export function resizeRgba({ width, height, data }: Pixels, maxSide: number) {
+  const scale = Math.min(1, maxSide / Math.max(width, height))
   const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale))
   const out = Buffer.alloc(w * h * 4, 255)
-  // Average every source pixel under each target pixel, over a white background.
   for (let y = 0; y < h; y++) {
     const y0 = Math.floor(y * height / h), y1 = Math.max(y0 + 1, Math.floor((y + 1) * height / h))
     for (let x = 0; x < w; x++) {
@@ -79,10 +76,18 @@ export function toJpeg(png: Buffer) {
       out[o] = Math.round(r / n); out[o + 1] = Math.round(g / n); out[o + 2] = Math.round(b / n)
     }
   }
-  let jpg: Buffer = jpeg.encode({ data: out, width: w, height: h }, QUALITY).data
+  return { data: out, width: w, height: h }
+}
+
+export function toJpeg(png: Buffer, { maxSide = MAX_SIDE, quality = QUALITY } = {}) {
+  if (png.length < 24 || png.readUInt32BE(16) * png.readUInt32BE(20) > MAX_PIXELS) throw new Error('PNG_TOO_LARGE')
+  // The JPEG carries no EXIF, so a picture that relies on it would turn sideways.
+  if (pngOrientation(png) !== 1) throw new Error('PNG_ROTATED')
+  const resized = resizeRgba(PNG.sync.read(png) as Pixels, maxSide)
+  let jpg: Buffer = jpeg.encode(resized, quality).data
   const icc = pngChunks(png).find(chunk => chunk.type === 'iCCP')
   if (icc) jpg = withProfile(jpg, inflateSync(icc.data.subarray(icc.data.indexOf(0) + 2)))
-  return { data: jpg, width: w, height: h }
+  return { data: jpg, width: resized.width, height: resized.height }
 }
 
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')

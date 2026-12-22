@@ -55,28 +55,44 @@ export const list = query({
   },
 })
 export const add = mutation({
-  args: { caption: v.string(), room: v.string(), emoji: v.optional(v.string()), gradient: v.optional(v.string()), imageId: v.optional(v.id('_storage')), audience: v.optional(v.string()), childId: v.optional(v.id('children')), childName: v.optional(v.string()) },
+  args: { caption: v.string(), room: v.string(), emoji: v.optional(v.string()), gradient: v.optional(v.string()), imageId: v.optional(v.id('_storage')), thumbId: v.optional(v.id('_storage')), audience: v.optional(v.string()), childId: v.optional(v.id('children')), childIds: v.optional(v.array(v.id('children'))), childName: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const { facilityId: fid, userId, facility } = await requireStaff(ctx)
     const audience = args.audience || 'all'
     if (!['all', 'family'].includes(audience)) throw new ConvexError('Invalid audience.')
-    const child = args.childId ? await requireRecord(ctx, args.childId, fid) : null
-    if (child?.archivedAt) throw new ConvexError('Child has been released.')
-    if (audience === 'family' && !child) throw new ConvexError('Choose the child whose family should receive this photo.')
-    const room = child?.room || cleanText(args.room, 'Room', 100, true)
+    // One row per tagged child: each family sees only its own row, so the rules
+    // that protect a single-child photo protect a group photo unchanged.
+    const tagged = audience === 'family' ? [...new Set(args.childIds?.length ? args.childIds : args.childId ? [args.childId] : [])] : []
+    if (tagged.length > 30) throw new ConvexError('Choose up to 30 children for one photo.')
+    const children = []
+    for (const childId of audience === 'family' ? tagged : args.childId ? [args.childId] : []) {
+      const child = await requireRecord(ctx, childId, fid)
+      if (child.archivedAt) throw new ConvexError('Child has been released.')
+      children.push(child)
+    }
+    if (audience === 'family' && !children.length) throw new ConvexError('Choose the child whose family should receive this photo.')
+    const targets = audience === 'family' ? children : [children[0]]
+    const rooms = targets.map(child => child?.room || cleanText(args.room, 'Room', 100, true))
     if (audience === 'all') {
       const kids = await facilityChildren(ctx, fid)
-      if (!facility?.isDemo && (room === 'Unassigned' || room === 'All rooms' || !kids.some(k => !k.archivedAt && k.room === room))) throw new ConvexError('Choose an active classroom before sharing a class photo.')
+      if (!facility?.isDemo && (rooms[0] === 'Unassigned' || rooms[0] === 'All rooms' || !kids.some(k => !k.archivedAt && k.room === rooms[0]))) throw new ConvexError('Choose an active classroom before sharing a class photo.')
     }
     if (args.imageId) await assertOwnedUpload(ctx, args.imageId, fid, userId, ['photo'])
     else if (!facility?.isDemo) throw new ConvexError('Upload a photo before sharing it.')
+    if (args.thumbId) await assertOwnedUpload(ctx, args.thumbId, fid, userId, ['photo-thumb'])
+    const caption = cleanText(args.caption, 'Caption', 5000)
     const top = await ctx.db.query('photos').withIndex('by_facility', q => q.eq('facilityId', fid)).order('desc').first()
     const createdAt = Date.now()
-    const id = await ctx.db.insert('photos', { facilityId: fid, emoji: cleanText(args.emoji || '📸', 'Emoji', 20), caption: cleanText(args.caption, 'Caption', 5000), room, gradient: cleanText(args.gradient || 'from-brand-400 to-grape-500', 'Gradient', 160), imageId: args.imageId,
-      audience, childId: child?._id, childName: child?.name, time: '', likes: 0, liked: false, order: (top?.order || 0) + 1, createdAt, createdBy: userId || undefined })
-    if (!facility?.isDemo) await noticePhoto(ctx, fid, { audience, childId: child?._id, room }, localDate(createdAt, facility))
+    let order = top?.order || 0, first: any = null
+    for (let i = 0; i < targets.length; i++) {
+      const child = targets[i]
+      const id = await ctx.db.insert('photos', { facilityId: fid, emoji: cleanText(args.emoji || '📸', 'Emoji', 20), caption, room: rooms[i], gradient: cleanText(args.gradient || 'from-brand-400 to-grape-500', 'Gradient', 160), imageId: args.imageId, thumbId: args.thumbId,
+        audience, childId: child?._id, childName: child?.name, time: '', likes: 0, liked: false, order: ++order, createdAt, createdBy: userId || undefined })
+      first ??= id
+      if (!facility?.isDemo) await noticePhoto(ctx, fid, { audience, childId: child?._id, room: rooms[i] }, localDate(createdAt, facility))
+    }
     await recordOwnerEvent(ctx, { facilityId: fid, actorId: userId || undefined, type: 'photo_added', summary: 'An educator shared a new classroom photo.' })
-    return id
+    return first
   },
 })
 export const like = mutation({
@@ -96,21 +112,25 @@ export const like = mutation({
   },
 })
 export const remove = mutation({
-  args: { id: v.id('photos') },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id('photos'), everywhere: v.optional(v.boolean()) },
+  handler: async (ctx, { id, everywhere }) => {
     const { facilityId, userId } = await requireStaff(ctx)
     const photo = await requireRecord(ctx, id, facilityId)
-    const reactions = await ctx.db.query('photoReactions').withIndex('by_photo', q => q.eq('photoId', id)).collect()
-    for (const reaction of reactions) await ctx.db.delete(reaction._id)
-    await ctx.db.delete(id)
-    if (photo.imageId) {
-      const others = await ctx.db.query('photos').withIndex('by_facility', q => q.eq('facilityId', facilityId)).collect()
-      if (!others.some(p => p.imageId === photo.imageId)) {
-        await ctx.storage.delete(photo.imageId)
-        // Deleting a photo must also delete the larger copy the shrink migration kept.
-        await dropKeptOriginal(ctx, photo.imageId)
-      }
+    // "everywhere" removes the same picture from every child it was tagged with.
+    const rows = everywhere && photo.imageId
+      ? (await ctx.db.query('photos').withIndex('by_image', q => q.eq('imageId', photo.imageId)).collect()).filter(row => row.facilityId === facilityId)
+      : [photo]
+    for (const row of rows) {
+      const reactions = await ctx.db.query('photoReactions').withIndex('by_photo', q => q.eq('photoId', row._id)).collect()
+      for (const reaction of reactions) await ctx.db.delete(reaction._id)
+      await ctx.db.delete(row._id)
     }
+    if (photo.imageId && !await ctx.db.query('photos').withIndex('by_image', q => q.eq('imageId', photo.imageId)).first()) {
+      await ctx.storage.delete(photo.imageId)
+      // Deleting a photo must also delete the larger copy the shrink migration kept.
+      await dropKeptOriginal(ctx, photo.imageId)
+    }
+    if (photo.thumbId && !await ctx.db.query('photos').withIndex('by_thumb', q => q.eq('thumbId', photo.thumbId)).first()) await ctx.storage.delete(photo.thumbId)
     await recordOwnerEvent(ctx, { facilityId, actorId: userId || undefined, type: 'photo_removed', summary: 'A classroom photo was removed.' })
     return { ok: true }
   },

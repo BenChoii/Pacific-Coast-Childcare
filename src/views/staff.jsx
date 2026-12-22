@@ -6,6 +6,7 @@ import { api } from '../../convex/_generated/api'
 import { dayKey } from '../lib/careData.js'
 import { educatorTodaySeconds } from '../lib/staffAttendance.js'
 import ClassSchedulePanel from '../components/ClassSchedulePanel.jsx'
+import PhotoCoverage from '../components/photos/PhotoCoverage.jsx'
 import { AnnouncementBanner } from '../components/Announcements.jsx'
 import {
   Users, Moon, UserX, Scale, QrCode, LogIn, LogOut, Smile, Apple, BookOpen,
@@ -72,6 +73,7 @@ export function StaffHome() {
 
       <ClockCard />
       <AnnouncementBanner />
+      <PhotoCoverage />
       <ClassSchedulePanel />
 
       {/* Colorful quick-action tiles */}

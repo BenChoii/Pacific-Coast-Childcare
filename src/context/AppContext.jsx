@@ -135,7 +135,8 @@ export function AppProvider({ children }) {
   const conversations = conversationsQ ?? []
   const invoices = invoicesQ ?? []
   const roster = rosterQ ?? []
-  const photos = useProtectedMedia(photosQ ?? [])
+  // Screens load their own pictures (thumbnails first), so starting the app downloads none.
+  const photos = photosQ ?? []
   const educators = educatorsQ ?? []
   const lessonPlan = lessonPlanQ ?? null
   const lessonBlocks = lessonBlocksQ ?? []
@@ -359,7 +360,7 @@ export function AppProvider({ children }) {
   // Register ownership server-side, resize photos for mobile, and never
   // accept an arbitrary storage ID as proof that the current user uploaded it.
   const uploadImage = useCallback(async (file,purpose='photo') => {
-    const prepared = ['bookkeeping','child-document','invoice-pdf'].includes(purpose) ? file : await prepareImage(file)
+    const prepared = ['bookkeeping','child-document','invoice-pdf'].includes(purpose) ? file : await prepareImage(file, purpose === 'photo-thumb' ? { maxSide: 480, quality: 0.72 } : undefined)
     if(prepared.size>8*1024*1024) throw new Error('Choose a file smaller than 8 MB.')
     const {storageId}=await uploadFileAction({base64:await fileToBase64(prepared),mimeType:prepared.type,purpose})
     return storageId
@@ -368,9 +369,11 @@ export function AppProvider({ children }) {
   const setChildPhoto = useCallback(async (id, file) => { const imageId = await uploadImage(file,'child-photo'); await setChildPhotoMut({ id, imageId }) }, [uploadImage, setChildPhotoMut])
   const setEducatorPhoto = useCallback(async (id, file) => { const imageId = await uploadImage(file,'avatar'); await setEducatorPhotoMut({ id, imageId }) }, [uploadImage, setEducatorPhotoMut])
   const postPhoto = useCallback(
-    async ({ file, caption, audience, childId, childName, emoji, gradient, room }) => {
+    async ({ file, caption, audience, childId, childIds, childName, emoji, gradient, room }) => {
       const imageId = file ? await uploadImage(file) : undefined
-      await addPhotoMut({ caption: caption || 'New moment', room: room || 'Unassigned', emoji, gradient, imageId, audience, childId, childName })
+      // The small grid copy is a convenience: without it the grid shows the full picture.
+      const thumbId = file ? await uploadImage(file, 'photo-thumb').catch(() => undefined) : undefined
+      await addPhotoMut({ caption: caption || 'New moment', room: room || 'Unassigned', emoji, gradient, imageId, thumbId, audience, childId, childIds, childName })
     },
     [uploadImage, addPhotoMut],
   )

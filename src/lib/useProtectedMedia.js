@@ -6,7 +6,7 @@ import { siteBase } from './files.js'
 // (no-store). Keep each one in memory for this signed-in person so reopening a
 // screen, loading more, or a routine token refresh does not download it again.
 // Nothing is written to disk; signing out or switching accounts empties it.
-const LIMIT = 150
+const LIMIT = 600
 const cache = new Map() // storageId -> object URL, least recently used first
 const inflight = new Map()
 let owner = null
@@ -71,4 +71,11 @@ export function useProtectedMedia(rows) {
     const url = token ? touch(row.imageId) || null : null
     return { ...row, imageUrl: url, imageLoading: !!token && !url && !errors[row.imageId], imageError: !url && !!errors[row.imageId], retryImage: () => { setErrors(e => ({ ...e, [row.imageId]: false })); setRetry(value => value + 1) } }
   }), [rows, version, errors, token])
+}
+
+// Grid tiles use the small copy where a photo has one. Adds thumbUrl and leaves
+// the full picture's fields alone, so a viewer can load that separately.
+export function useThumbs(rows) {
+  const small = useProtectedMedia(useMemo(() => rows.map(row => ({ key: row.id, imageId: row.thumbId || row.imageId, imageUrl: row.thumbId ? undefined : row.imageUrl })), [rows]))
+  return rows.map((row, i) => ({ ...row, thumbUrl: small[i]?.imageUrl || null, thumbLoading: !!small[i]?.imageLoading, thumbError: !!small[i]?.imageError, retryThumb: small[i]?.retryImage }))
 }

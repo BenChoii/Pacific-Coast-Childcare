@@ -15,7 +15,7 @@ export function decodeBase64(base64: string): Uint8Array {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
   return bytes
 }
-const publicPurposes = ['photo', 'avatar', 'child-photo', 'child-document', 'bookkeeping', 'intake', 'learning-plan', 'invoice-pdf']
+const publicPurposes = ['photo', 'photo-thumb', 'avatar', 'child-photo', 'child-document', 'bookkeeping', 'intake', 'learning-plan', 'invoice-pdf']
 export function validateFileBytes(bytes: Uint8Array, mimeType: string) {
   if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) throw new ConvexError('Upload a file of up to 8 MiB.')
   const prefix = (...values: number[]) => values.every((value, i) => bytes[i] === value)
@@ -40,7 +40,7 @@ export const registerStoredUpload = internalMutation({
       const user = args.uploadedBy ? await ctx.db.get(args.uploadedBy) : null
       if (!user || user.facilityId !== args.facilityId || user.accessStatus === 'suspended') throw new ConvexError('Active upload owner required.')
       if (['bookkeeping', 'learning-plan'].includes(args.purpose) && user.role !== 'admin') throw new ConvexError('Director access required.')
-      if (['photo', 'intake'].includes(args.purpose) && !['admin', 'staff'].includes(user.role || '')) throw new ConvexError('Educator access required.')
+      if (['photo', 'photo-thumb', 'intake'].includes(args.purpose) && !['admin', 'staff'].includes(user.role || '')) throw new ConvexError('Educator access required.')
     }
     const existing = await ctx.db.query('storedUploads').withIndex('by_storage', q => q.eq('storageId', args.storageId)).first()
     if (existing) {
@@ -76,7 +76,7 @@ export const uploadFile = action({
     if (purpose === 'learning-plan' && membership.role !== 'admin') throw new ConvexError('Only the owner/director can upload family schedules and learning plans.')
     if (purpose === 'invoice-pdf' && membership.role !== 'admin') throw new ConvexError('Only the owner/director can upload invoices.')
     if (purpose === 'invoice-pdf' && mimeType !== 'application/pdf') throw new ConvexError('Invoices must be PDF files.')
-    if (['photo', 'intake'].includes(purpose) && !['admin', 'staff'].includes(membership.role || '')) throw new ConvexError('Educator or director access required.')
+    if (['photo', 'photo-thumb', 'intake'].includes(purpose) && !['admin', 'staff'].includes(membership.role || '')) throw new ConvexError('Educator or director access required.')
     if (!['child-document', 'bookkeeping', 'intake', 'learning-plan', 'invoice-pdf'].includes(purpose) && !mimeType.startsWith('image/')) throw new ConvexError('Choose an image for this upload.')
     if ((base64 === undefined) === (raw === undefined)) throw new ConvexError('Provide exactly one file payload.')
     let bytes: Uint8Array
