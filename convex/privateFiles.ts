@@ -20,7 +20,10 @@ export const authorizeDownload = internalQuery({
     const staff = ['admin', 'staff'].includes(user.role || '')
     let roster: Promise<any[]> | undefined
     const myChildren = async () => (await (roster ??= facilityChildren(ctx, facilityId))).filter(child => childBelongsToParent(child, userId))
-    const photos = (await ctx.db.query('photos').withIndex('by_image', q => q.eq('imageId', storageId)).collect()).filter(row => row.facilityId === facilityId)
+    // A thumbnail is served under exactly the same rules as the photo it was made from.
+    const full = await ctx.db.query('photos').withIndex('by_image', q => q.eq('imageId', storageId)).collect()
+    const rows = full.length ? full : await ctx.db.query('photos').withIndex('by_thumb', q => q.eq('thumbId', storageId)).collect()
+    const photos = rows.filter(row => row.facilityId === facilityId)
     const invoiceRow = await ctx.db.query('invoiceDocuments').withIndex('by_storage', q => q.eq('storageId', storageId)).first()
     const invoiceFile = invoiceRow?.facilityId === facilityId ? invoiceRow : null
     const document = (await ctx.db.query('childDocuments').withIndex('by_storage', q => q.eq('storageId', storageId)).collect()).find(row => row.facilityId === facilityId)

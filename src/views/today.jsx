@@ -8,6 +8,7 @@ import { Card, SectionHeader, StatCard, Pill } from '../components/ui.jsx'
 import { csvDownload, dayKey } from '../lib/careData.js'
 import ClassSchedulePanel from '../components/ClassSchedulePanel.jsx'
 import { BirthdayCard } from '../components/Birthdays.jsx'
+import PhotoCoverage from '../components/photos/PhotoCoverage.jsx'
 
 export function DirectorToday(){
   const {childrenList,roster,educators,conversations,invoices,facility,viewer,setView,openAccount,setAttendance}=useApp()
@@ -31,6 +32,7 @@ export function DirectorToday(){
     {closures.length>0&&<Card className="border-amber-200 bg-amber-50"><h3 className="flex items-center gap-2 text-xl"><CalendarDays size={20}/>Closure today</h3>{closures.map(e=><p key={e.id} className="mt-2 text-sm">{e.title} · {e.room||'All rooms'}{e.description?' — '+e.description:''}</p>)}</Card>}
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4"><StatCard icon={Users} label="Active enrolments" value={childrenList.length} gradient="from-brand-400 to-brand-600"/><StatCard icon={LogIn} label="Checked in now" value={present.length} gradient="from-mint-400 to-mint-500"/><StatCard icon={Users} label="Educators clocked in" value={educators.filter(e=>e.status==='in').length} gradient="from-grape-400 to-grape-600"/><StatCard icon={MessageCircle} label="Unread messages" value={unread} gradient="from-coral-400 to-coral-500"/></div>
     <div className="flex flex-wrap gap-2"><button className="btn-primary" onClick={()=>setView('attendance')}><LogIn size={16}/>Attendance desk</button><button className="btn-ghost" onClick={()=>setView('log')}><ClipboardList size={16}/>Log care activity</button><button className="btn-ghost" onClick={()=>setView('incidents')}><AlertTriangle size={16}/>Incident reports</button><button className="btn-ghost" onClick={()=>setView('calendar')}><CalendarDays size={16}/>Add event</button><button className="btn-ghost" onClick={()=>setView('curriculum')}>Plan & share learning</button></div>
+    <PhotoCoverage />
     <ClassSchedulePanel />
     <BirthdayCard />
     <SummaryNudge />

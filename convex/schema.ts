@@ -273,10 +273,11 @@ export default defineSchema({
     liked: v.optional(v.boolean()),
     order: v.number(),
     imageId: v.optional(v.id('_storage')), // real uploaded photo (else emoji placeholder)
+    thumbId: v.optional(v.id('_storage')), // small copy for grids, same access rules as the photo
     audience: v.optional(v.string()), // 'all' (whole class) | 'family' (one child's parents)
     childId: v.optional(v.id('children')), // when audience === 'family'
     childName: v.optional(v.string()),
-  }).index('by_facility', ['facilityId', 'order']).index('by_facility_created', ['facilityId','createdAt']).index('by_image',['imageId']),
+  }).index('by_facility', ['facilityId', 'order']).index('by_facility_created', ['facilityId','createdAt']).index('by_image',['imageId']).index('by_thumb',['thumbId']),
 
   // Lesson plan meta (theme/week) — one per facility room.
   lessonPlans: defineTable({
