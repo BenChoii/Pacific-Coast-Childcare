@@ -26,12 +26,26 @@ export function jpegOrientation(jpg: Buffer) {
   return 1
 }
 
+// Turns the pixels the way the EXIF flag asks, since the copy carries no flag.
+export function orient({ data, width: w, height: h }: { data: Buffer, width: number, height: number }, orientation: number) {
+  if (orientation < 2 || orientation > 8) return { data, width: w, height: h }
+  const sideways = orientation >= 5
+  const width = sideways ? h : w, height = sideways ? w : h
+  const out = Buffer.alloc(data.length)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [dx, dy] = orientation === 2 ? [w - 1 - x, y] : orientation === 3 ? [w - 1 - x, h - 1 - y] : orientation === 4 ? [x, h - 1 - y]
+      : orientation === 5 ? [y, x] : orientation === 6 ? [h - 1 - y, x] : orientation === 7 ? [h - 1 - y, w - 1 - x] : [y, w - 1 - x]
+    data.copy(out, (dy * width + dx) * 4, (y * w + x) * 4, (y * w + x) * 4 + 4)
+  }
+  return { data: out, width, height }
+}
+
 export function toThumbnail(source: Buffer) {
   const png = source[0] === 0x89 && source[1] === 0x50
   if (!png && !(source[0] === 0xff && source[1] === 0xd8)) throw new Error('UNSUPPORTED')
-  if ((png ? pngOrientation(source) : jpegOrientation(source)) !== 1) throw new Error('ROTATED')
+  const orientation = png ? pngOrientation(source) : jpegOrientation(source)
   const pixels = png ? PNG.sync.read(source) as { width: number, height: number, data: Buffer } : jpeg.decode(source, { useTArray: true, maxResolutionInMP: 40, maxMemoryUsageInMB: 400 })
-  const small = resizeRgba(pixels, THUMB_SIDE)
+  const small = orient(resizeRgba(pixels, THUMB_SIDE), orientation)
   return { data: jpeg.encode(small, QUALITY).data as Buffer, width: small.width, height: small.height }
 }
 
@@ -40,7 +54,7 @@ export const run = internalAction({
   handler: async (ctx, { facilityId, limit, skip }): Promise<any> => {
     const found = await ctx.runQuery(internal.photoThumbs.candidates, { facilityId, limit: Math.min(60, Math.max(1, Math.floor(limit ?? 30))), skip })
     const started = Date.now()
-    const result = { made: 0, bytes: 0, failed: [] as string[], remaining: 0 }
+    const result = { made: 0, bytes: 0, failed: [] as string[], reasons: {} as Record<string, number>, remaining: 0 }
     for (const imageId of found.items) {
       if (Date.now() - started > TIME_BUDGET_MS) break
       let thumbId: any, committed = false
@@ -52,9 +66,11 @@ export const run = internalAction({
         await ctx.runMutation(internal.photoThumbs.commit, { facilityId, imageId, thumbId, size: data.length })
         committed = true
         result.made++; result.bytes += data.length
-      } catch {
+      } catch (error) {
         if (thumbId && !committed) await ctx.storage.delete(thumbId)
         result.failed.push(imageId)
+        const reason = error instanceof Error ? error.message.slice(0, 80) : 'OTHER'
+        result.reasons[reason] = (result.reasons[reason] || 0) + 1
       }
     }
     result.remaining = (await ctx.runQuery(internal.photoThumbs.candidates, { facilityId, limit: 1, skip: [...(skip || []), ...result.failed] as any })).total
